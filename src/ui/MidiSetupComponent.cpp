@@ -143,9 +143,15 @@ MidiSetupComponent::MidiSetupComponent (MidiControlSurface& surfaceToUse)
     refreshLearnControls();
 
     const auto warnings = surface.getWarnings();
-    warningsBox.setText (warnings.isEmpty() ? "All mappings loaded cleanly."
-                                            : warnings.joinIntoString ("\n"),
-                         false);
+    auto report = warnings.isEmpty() ? juce::String ("All mappings loaded cleanly.")
+                                     : warnings.joinIntoString ("\n");
+
+    // What was looked for at startup and what was found, so that a controller
+    // that was not picked up can be reported with the names that were compared.
+    if (const auto recognition = surface.getRecognitionReport(); recognition.isNotEmpty())
+        report << "\n\nAt startup:\n" << recognition;
+
+    warningsBox.setText (report, false);
 
     startTimerHz (10);
     setSize (620, 580);
@@ -245,6 +251,11 @@ void MidiSetupComponent::timerCallback()
 
     if (! surface.isOpen())
         status = "No controller connected.";
+    else if (surface.getSelectedMappingName().isEmpty())
+        // Open and working look the same from here, and with no mapping it is
+        // open and doing nothing at all.
+        status = surface.getOpenDeviceName()
+               + "  |  no mapping answers to this name, so it does nothing: choose one under Mapping";
     else
         status = surface.getOpenDeviceName()
                + (surface.hasFeedbackOutput() ? "  |  lights on" : "  |  no output port, lights off");

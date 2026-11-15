@@ -228,18 +228,53 @@ bool MidiControlSurface::isOpen() const
 
 juce::String MidiControlSurface::openFirstRecognisedDevice()
 {
-    for (const auto& device : availableInputs())
+    const auto inputs = availableInputs();
+
+    // Everything the decision is made from, written down before it is made, so
+    // that "not recognised" comes with the names that were actually compared.
+    juce::StringArray report;
+    report.add (juce::String (inputs.size()) + " MIDI input(s), "
+                 + juce::String ((int) mappings.size()) + " mapping(s)");
+
+    for (const auto& device : inputs)
+        report.add ("input \"" + device.name + "\" [" + device.identifier + "]");
+
+    for (const auto& mapping : mappings)
+        report.add ("mapping \"" + mapping.name + "\" answers to: "
+                     + (mapping.deviceNameHints.isEmpty() ? juce::String ("nothing")
+                                                          : mapping.deviceNameHints.joinIntoString (", ")));
+
+    const auto finish = [this, &report] (const juce::String& outcome)
+    {
+        report.add (outcome);
+
+        for (const auto& line : report)
+            trace (line);
+
+        recognitionReport = report.joinIntoString ("\n");
+    };
+
+    for (const auto& device : inputs)
     {
         for (const auto& mapping : mappings)
         {
             if (! mapping.matchesDeviceName (device.name))
                 continue;
 
-            if (openDevice (device.identifier).wasOk())
+            if (const auto result = openDevice (device.identifier); result.wasOk())
+            {
+                finish ("opened \"" + device.name + "\" with \"" + getSelectedMappingName() + "\"");
                 return getOpenDeviceName();
+            }
+            else
+            {
+                report.add ("\"" + device.name + "\" matched \"" + mapping.name
+                             + "\" but would not open: " + result.getErrorMessage());
+            }
         }
     }
 
+    finish ("no connected input matched any mapping");
     return {};
 }
 
