@@ -470,7 +470,9 @@ you fetch a library for them; `scripts/get-presets.ps1` installs 14,575 of them 
 ### macOS (Apple Silicon first)
 
 Use the separate macOS script; the Linux and Windows scripts are unchanged.
-Install Xcode or Apple's Command Line Tools (`xcode-select --install`), then:
+Install Xcode or Apple's Command Line Tools (`xcode-select --install`), which also provide git.
+`--deps` installs CMake and Ninja through [Homebrew](https://brew.sh), so install that first, or
+install CMake 3.22 or newer and Ninja yourself and skip `--deps`. Then:
 
 ```sh
 scripts/build-macos.sh --deps                  # install CMake and Ninja with Homebrew
@@ -494,7 +496,7 @@ code but cannot establish Intel hardware audio performance or driver compatibili
 an Intel Mac tester or macOS Intel CI runner is still needed for those checks.
 [Apple documents building and testing both architectures on Apple Silicon](https://developer.apple.com/documentation/apple-silicon/building-a-universal-macos-binary).
 
-The visualizer is currently unavailable on macOS. Stems are disabled by default;
+Stems are disabled by default;
 `--openvino /path/to/runtime/cmake` enables an installed OpenVINO runtime with
 libraries matching the requested architectures, and the HTDemucs model must also
 be installed. `--onnxruntime /path/to/onnxruntime-osx-arm64-1.31.0` (an unpacked
@@ -508,6 +510,10 @@ Core ML compiles the model on first use, which takes half a minute, and keeps th
 result (about 600 MB) in `~/.cache/opendj/coreml`. For RTMP broadcasting, install ffmpeg with libx264 (`brew install ffmpeg`).
 When ffmpeg lacks the optional `drawtext` filter, the static video card omits the title.
 See `scripts/build-macos.sh --help` for all options.
+
+The MilkDrop visuals behind the Visuals button are not available on macOS yet: the script builds
+without them, so there is no preset library to fetch. Linux and Windows draw them through an
+offscreen EGL or WGL context, and macOS still needs the CGL equivalent; see [ROADMAP.md](ROADMAP.md).
 
 ### Any platform, by hand
 
