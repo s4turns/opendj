@@ -76,13 +76,16 @@ struct RtmpSettings
     filter: nothing in OpenDJ renders or ships an image. That is the
     simplest track that satisfies "needs an H.264 video track", and it is a
     deliberately static one. Set drawTitle to false if ffmpeg lacks drawtext;
-    the colour source still provides the required video track.
+    the colour source still provides the required video track. Set
+    setInputQueues to false if it lacks -thread_queue_size for an input, as
+    ffmpeg 9 does.
     See the design note in ROADMAP.md before
     reaching for a waveform or the album art.
 */
 juce::StringArray buildFfmpegArguments (const RtmpSettings& settings, double sampleRate,
                                         const juce::String& videoSource = "pipe:3",
-                                        bool drawTitle = true);
+                                        bool drawTitle = true,
+                                        bool setInputQueues = true);
 
 /** One ffmpeg subprocess carrying one broadcast.
 
