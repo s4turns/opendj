@@ -351,6 +351,30 @@ Keys and controllers can do all of this with `lights.blackout`, `lights.program`
 No light flashes more than three times a second, whatever the music or the decks are doing,
 because faster flashing can set off seizures. There is no strobe.
 
+## Turntables with control records
+
+A deck can be played from a turntable with a control record, the kind Serato, Traktor and
+others sell, through an audio interface with a phono input. In **Audio setup**, turn the
+interface's inputs on and press **Control records...**. For each turntable choose its pair of
+inputs and its speed, play the record forwards with the pitch at zero, and press **Calibrate**;
+the scope should draw a ring. Then turn on **Vinyl**, there or with `deck.timecode_toggle` on a
+key or a controller.
+
+From then on the record moves the track: it plays, scratches, slows and stops as the record does,
+and the deck's tempo is the record's. Lifting the needle from a playing record leaves the music
+playing; the record picks it up again when the needle is back. Play, while the record is still,
+plays on at its last tempo. The tempo fader, the jog wheel, sync and brakes leave a deck on a
+record alone, and the **Vinyl** button on the deck hands it back to the fader.
+
+Only relative mode so far: where the needle is dropped does not choose a place in the track. It
+has been tested with signals made to behave like records, never with a turntable. Records that
+should work have a steady tone of 1000, 1300 or 2000 Hz; Traktor's MK2 records do not yet.
+`scripts/make-timecode.py` writes such a signal as a WAV, to play from a phone or a CDJ (key
+lock off) instead of a record.
+
+On Windows two turntables may need ASIO, since a WASAPI device often offers only one stereo
+pair, and Windows' sound "enhancements" should be off for the inputs.
+
 ## Previewing ahead
 
 **Preview** on a deck plays another part of its track in the headphones while the deck itself plays

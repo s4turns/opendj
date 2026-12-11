@@ -100,6 +100,14 @@ DeckComponent::DeckComponent (AudioEngine& engineToUse, int deckIndex, const juc
     keyLockButton.onClick = [this] { deck.toggleKeyLock(); refresh(); };
     addAndMakeVisible (keyLockButton);
 
+    // Only there while a record has the deck, in the room the tempo fader then
+    // has no use for. Turned on in Control records, or from a key or a
+    // controller; pressing it hands the deck back to the fader.
+    vinylButton.setTooltip ("Vinyl: the control record on this deck's turntable moves the track. "
+                            "Blue with a signal, amber without. Press to hand the deck back to the tempo fader.");
+    vinylButton.onClick = [this] { deck.setRecordControlled (false); refresh(); };
+    addChildComponent (vinylButton);
+
     brakeButton.setTooltip ("Brake: slow to a stop, pitch falling. With Slip on, drops back in on time");
     brakeButton.onClick = [this] { deck.brake(); refresh(); };
     addAndMakeVisible (brakeButton);
@@ -662,6 +670,22 @@ void DeckComponent::refresh()
                           deck.isSlipEnabled() ? loopColour.darker (0.2f)
                                                : juce::Colour (0xff2c2c34));
 
+    // Blue while the record has the deck and can be heard, amber while it is
+    // on the record and nothing is arriving: the needle up, or a cable out.
+    const auto onRecord = deck.isRecordControlled();
+    vinylButton.setColour (juce::TextButton::buttonColourId,
+                           engine.getTimecode (index).isPresent() ? accentColour.darker (0.4f)
+                                                                  : cueColour.darker (0.3f));
+
+    // The record is the tempo fader now, and the one on screen only follows it.
+    tempoSlider.setEnabled (! onRecord);
+
+    if (vinylButton.isVisible() != onRecord)
+    {
+        vinylButton.setVisible (onRecord);
+        resized();
+    }
+
     keyLockButton.setColour (juce::TextButton::buttonColourId,
                              deck.isKeyLockEnabled() ? accentColour.darker (0.4f) : juce::Colour (0xff2c2c34));
 
@@ -1056,6 +1080,8 @@ void DeckComponent::resized()
     auto tempoColumn = area.removeFromRight (74);
     tempoRangeBox.setBounds (tempoColumn.removeFromTop (24));
     tempoLabel.setBounds (tempoColumn.removeFromBottom (20));
+    if (vinylButton.isVisible())
+        vinylButton.setBounds (tempoColumn.removeFromBottom (28).reduced (4, 2));
     tempoSlider.setBounds (tempoColumn.reduced (12, 4));
 
     area.removeFromRight (10);

@@ -378,7 +378,7 @@ set(OPENDJ_MACOS_APP_OPTIONS)
 if(APPLE)
     list(APPEND OPENDJ_MACOS_APP_OPTIONS
         MICROPHONE_PERMISSION_ENABLED TRUE
-        MICROPHONE_PERMISSION_TEXT "OpenDJ uses audio input for the microphone mixer and broadcasts."
+        MICROPHONE_PERMISSION_TEXT "OpenDJ uses audio input for the microphone mixer, broadcasts, and turntables with control records."
         PLIST_TO_MERGE "<plist><dict><key>NSLocalNetworkUsageDescription</key><string>OpenDJ uses the local network to share its tempo with other music applications through Ableton Link, and to control lights.</string></dict></plist>")
 endif()
 
@@ -413,6 +413,7 @@ target_sources(OpenDJ PRIVATE
     src/ui/BeatGridEditor.cpp
     src/ui/KeyboardSetupComponent.cpp
     src/ui/LightsComponent.cpp
+    src/ui/TimecodeSetupComponent.cpp
     src/ui/MidiSetupComponent.cpp
     src/ui/PlatterComponent.cpp
     src/ui/WaveformComponent.cpp

@@ -63,6 +63,7 @@ that was listed after it except video.
 | MIDI learn (#19) | 🚧 | `src/control/MidiLearn.*`, in the Controller panel. Tested with messages fed in where a device delivers them; not yet on a controller |
 | Ableton Link (#29) | 🚧 | `src/core/LinkSession.*`, `AudioEngine::updateLink`. Two engines find each other and keep tempo and beat over the network. Not yet tried with another application |
 | Lights (#32) | 🚧 | `src/light/`, `src/ui/LightsComponent.*`. DMX over Art-Net, sACN and USB Pro, and OS2L. Not yet tried with real lights |
+| Control records (#30) | 🚧 | `src/core/TimecodeTracker.*`, `TimecodeInput.*`, `Deck::processBlock`'s platter, `src/ui/TimecodeSetupComponent.*`. Relative mode only. Tested with synthesised records, not yet with a turntable |
 | Sandbox preview (#26) | ✅ | `Deck::startPreview`, `Deck::renderPreview`: a second playhead on the cue bus alone. The master is the same to the sample with one running. Not yet heard on real headphones |
 | Keyboard shortcuts of your own (#27) | ✅ | `src/control/KeyMap.*`, `src/ui/KeyboardSetupComponent.*`: any key on any action a button can do |
 | Controllers beyond the DJ-202 (#4) | 🚧 | Seven mappings in `mappings/`, translated from Mixxx's by `scripts/import-mixxx-mapping.py`. Tested by reading them back, not yet on any of the hardware. See Controllers below |
@@ -123,7 +124,7 @@ Some of it is partly there already: pitch bend through the jog wheel's nudge.
 | Sandbox (#26) | Done: Preview on each deck, in step with it when quantize is on. It does not go through key lock |
 | Keyboard mapper (#27) | Done: the Keyboard tab behind the Controller button, saved in `keyboard.json` |
 | Ableton Link (#29) | Done: tempo and beat, both ways. Tested between two engines over the network, not yet with Live or anything else |
-| Timecode vinyl (#30) | Decks driven by real turntables or CDJs |
+| Timecode vinyl (#30) | Relative mode done: a control record moves the deck, with calibration, a scope and a meter. Left: absolute mode (the needle choosing the place), Traktor MK2 records, and trying it on a real turntable |
 
 ### Large, or not only up to us
 

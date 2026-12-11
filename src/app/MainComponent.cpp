@@ -12,6 +12,7 @@
 
 #include "ui/KeyboardSetupComponent.h"
 #include "ui/LightsComponent.h"
+#include "ui/TimecodeSetupComponent.h"
 #include "ui/MidiSetupComponent.h"
 
 #include <iostream>
@@ -350,6 +351,7 @@ MainComponent::~MainComponent()
 {
     // Before anything is saved, since closing it keeps what was being typed.
     lightsWindow.deleteAndZero();
+    timecodeWindow.deleteAndZero();
 
     // Settings first, while the device is still open: asking a closed device
     // what it was gets an empty answer, and the whole point is to reopen it.
@@ -970,6 +972,10 @@ void MainComponent::showAudioSettings()
             explanation.setJustificationType (juce::Justification::topLeft);
             addAndMakeVisible (explanation);
 
+            controlRecords.setTooltip ("Turntables with control records, to play the decks with");
+            controlRecords.onClick = [this] { if (onControlRecords != nullptr) onControlRecords(); };
+            addAndMakeVisible (controlRecords);
+
             updateExplanation();
         }
 
@@ -997,6 +1003,9 @@ void MainComponent::showAudioSettings()
         {
             auto area = getLocalBounds().reduced (8);
 
+            controlRecords.setBounds (area.removeFromBottom (26).removeFromLeft (180));
+            area.removeFromBottom (10);
+
             auto footer = area.removeFromBottom (96);
             label.setBounds (footer.removeFromTop (20));
             routing.setBounds (footer.removeFromTop (24));
@@ -1011,10 +1020,19 @@ void MainComponent::showAudioSettings()
         std::unique_ptr<juce::AudioDeviceSelectorComponent> selector;
         juce::Label label, explanation;
         juce::ComboBox routing;
+        juce::TextButton controlRecords { "Control records..." };
+        std::function<void()> onControlRecords;
     };
 
     auto content = std::make_unique<AudioSetup> (engine);
-    content->setSize (520, 540);
+    content->setSize (520, 576);
+    content->onControlRecords = [this]
+    {
+        if (timecodeWindow != nullptr)
+            timecodeWindow->toFront (true);
+        else
+            timecodeWindow = TimecodeSetupComponent::show (engine);
+    };
 
     juce::DialogWindow::LaunchOptions options;
     options.content.setOwned (content.release());

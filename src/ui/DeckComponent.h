@@ -164,6 +164,7 @@ private:
     juce::TextButton playButton { "Play" };
     juce::TextButton syncButton { "Sync" };
     juce::TextButton keyLockButton { "Key" };
+    juce::TextButton vinylButton { "Vinyl" };
     juce::TextButton slipButton { "Slip" };
 
     // The deck's performance effects, a row of their own under the hot cues.
