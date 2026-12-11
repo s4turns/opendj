@@ -255,6 +255,11 @@ void ActionDispatcher::dispatch (const ActionMessage& message)
                 deck.toggleSlip();
             break;
 
+        case Action::deckTimecodeToggle:
+            if (pressed)
+                deck.setRecordControlled (! deck.isRecordControlled());
+            break;
+
         case Action::loopIn:
             if (pressed)
                 deck.setLoopIn();

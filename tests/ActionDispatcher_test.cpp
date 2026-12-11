@@ -921,3 +921,22 @@ TEST_CASE ("Lights answer to keys and controllers", "[dispatcher][lights]")
 
     REQUIRE (heard == R"({"evt":"btn","name":"fog","state":"on"}{"evt":"btn","name":"fog","state":"off"}{"evt":"cmd","id":5,"param":50.0})");
 }
+
+TEST_CASE ("a key or a controller puts a deck on its record and takes it off", "[dispatcher][timecode]")
+{
+    juce::ScopedJuceInitialiser_GUI juce;
+    AudioEngine engine;
+    ActionDispatcher dispatcher (engine);
+
+    REQUIRE (opendj::actionFromString ("deck.timecode_toggle") == Action::deckTimecodeToggle);
+    REQUIRE (opendj::toString (Action::deckTimecodeToggle) == "deck.timecode_toggle");
+    REQUIRE (opendj::actionTakesDeck (Action::deckTimecodeToggle));
+
+    dispatcher.dispatch ({ Action::deckTimecodeToggle, 1, 0, 1.0f });
+    dispatcher.dispatch ({ Action::deckTimecodeToggle, 1, 0, 0.0f });   // letting go does nothing
+    CHECK (engine.getDeck (1).isRecordControlled());
+    CHECK_FALSE (engine.getDeck (0).isRecordControlled());
+
+    dispatcher.dispatch ({ Action::deckTimecodeToggle, 1, 0, 1.0f });
+    CHECK_FALSE (engine.getDeck (1).isRecordControlled());
+}

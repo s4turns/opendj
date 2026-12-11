@@ -850,6 +850,9 @@ bool feedbackStateFor (const AudioEngine& engine, const ActionDispatcher& dispat
         case Action::deckQuantizeToggle:
             return deck.isQuantizeEnabled();
 
+        case Action::deckTimecodeToggle:
+            return deck.isRecordControlled();
+
         case Action::loopIn:
         case Action::loopOut:
         case Action::loopToggle:

@@ -12,6 +12,7 @@
 #include "core/OutputRouter.h"
 #include "core/Sampler.h"
 #include "core/SetRecorder.h"
+#include "core/TimecodeInput.h"
 #include "light/LightSettings.h"
 #include "stream/IcecastConnection.h"
 #include "stream/RtmpConnection.h"
@@ -150,6 +151,21 @@ struct SessionState
     MicInput::Routing auxRouting = MicInput::Routing::everywhere;
     int auxInputPair = 1;
 
+    /** The turntable for each deck: which inputs, which speed, and the record
+        as calibration found it. Whether a deck follows its record is not kept,
+        for much the same reason as the mic: a deck that ignores Play because of
+        a turntable left on last night looks broken. */
+    struct Turntable
+    {
+        int inputPair = 0;
+        TimecodeRpm rpm = TimecodeRpm::thirtyThree;
+        double carrierAt33 = 1000.0;
+        TimecodeDirection direction = TimecodeDirection::clockwise;
+        float gateLevel = TimecodeSettings{}.gateLevel;
+    };
+
+    std::array<Turntable, Mixer::numChannels> turntables {{ { 0 }, { 1 }, { 2 }, { 3 } }};
+
     /** What the record button writes, and where. WAV by default, because a
         recording is a master to work from later rather than something to
         send, and because changing what an existing installation records to
@@ -190,6 +206,10 @@ struct SessionState
     /** The same for the aux line: level, routing and input pair, never on. */
     void captureAuxFrom (const MicInput& aux);
     void applyAuxTo (MicInput& aux) const;
+
+    /** The same for a deck's turntable. */
+    void captureTurntableFrom (int deck, const TimecodeInput& turntable);
+    void applyTurntableTo (int deck, TimecodeInput& turntable) const;
 
     /** Round trips through JSON. Anything missing keeps its default, so a file
         written by an older build still loads and only the new settings start

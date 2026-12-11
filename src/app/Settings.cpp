@@ -295,6 +295,30 @@ void SessionState::applyAuxTo (MicInput& aux) const
     aux.setEnabled (false);
 }
 
+void SessionState::captureTurntableFrom (int deck, const TimecodeInput& turntable)
+{
+    if (! juce::isPositiveAndBelow (deck, Mixer::numChannels))
+        return;
+
+    auto& saved = turntables[(size_t) deck];
+    saved.inputPair = turntable.getInputPair();
+    saved.rpm = turntable.getRpm();
+    saved.carrierAt33 = turntable.getCarrierAt33();
+    saved.direction = turntable.getDirection();
+    saved.gateLevel = turntable.getGateLevel();
+}
+
+void SessionState::applyTurntableTo (int deck, TimecodeInput& turntable) const
+{
+    if (! juce::isPositiveAndBelow (deck, Mixer::numChannels))
+        return;
+
+    const auto& saved = turntables[(size_t) deck];
+    turntable.setInputPair (saved.inputPair);
+    turntable.setRpm (saved.rpm);
+    turntable.setRecord (saved.carrierAt33, saved.direction, saved.gateLevel);
+}
+
 void SessionState::applyTo (MicInput& mic) const
 {
     mic.setGain (micGain);
@@ -439,6 +463,21 @@ juce::var SessionState::toVar() const
     root->setProperty ("aux_gain", auxGain);
     root->setProperty ("aux_routing", routingName (auxRouting));
     root->setProperty ("aux_input_pair", auxInputPair);
+
+    juce::Array<juce::var> savedTurntables;
+
+    for (const auto& turntable : turntables)
+    {
+        auto entry = std::make_unique<juce::DynamicObject>();
+        entry->setProperty ("input_pair", turntable.inputPair);
+        entry->setProperty ("rpm", turntable.rpm == TimecodeRpm::fortyFive ? 45 : 33);
+        entry->setProperty ("carrier_hz", turntable.carrierAt33);
+        entry->setProperty ("direction", turntable.direction == TimecodeDirection::anticlockwise ? "anticlockwise" : "clockwise");
+        entry->setProperty ("gate", turntable.gateLevel);
+        savedTurntables.add (juce::var (entry.release()));
+    }
+
+    root->setProperty ("turntables", savedTurntables);
 
     if (windowBounds.isNotEmpty())
         root->setProperty ("window", windowBounds);
@@ -628,6 +667,24 @@ SessionState SessionState::fromVar (const juce::var& source)
     state.auxGain = (float) number (source, "aux_gain", state.auxGain, 0.0, 2.0);
     state.auxRouting = routingFromName (text (source, "aux_routing"));
     state.auxInputPair = (int) number (source, "aux_input_pair", state.auxInputPair, 0.0, 3.0);
+
+    const auto savedTurntables = arrayOf (source, "turntables");
+
+    for (int c = 0; c < Mixer::numChannels; ++c)
+    {
+        const auto entry = element (savedTurntables, c);
+        auto& turntable = state.turntables[(size_t) c];
+
+        if (entry.getDynamicObject() == nullptr)
+            continue;
+
+        turntable.inputPair = (int) number (entry, "input_pair", turntable.inputPair, 0.0, 3.0);
+        turntable.rpm = number (entry, "rpm", 33.0, 0.0, 100.0) == 45.0 ? TimecodeRpm::fortyFive : TimecodeRpm::thirtyThree;
+        turntable.carrierAt33 = number (entry, "carrier_hz", turntable.carrierAt33, 500.0, 4000.0);
+        turntable.direction = text (entry, "direction") == "anticlockwise" ? TimecodeDirection::anticlockwise
+                                                                           : TimecodeDirection::clockwise;
+        turntable.gateLevel = (float) number (entry, "gate", turntable.gateLevel, 0.0001, 0.5);
+    }
 
     state.windowBounds = text (source, "window");
 

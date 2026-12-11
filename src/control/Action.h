@@ -48,6 +48,7 @@ enum class Action
     deckSelect,
     deckSwap,
     deckSlipToggle,     ///< the music keeps running under a scratch or a loop
+    deckTimecodeToggle, ///< a control record on the deck's turntable moves the track, or stops doing so
 
     // Hearing another part of the track in the headphones while it plays on.
     deckPreviewToggle,

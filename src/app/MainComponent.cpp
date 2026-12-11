@@ -765,6 +765,9 @@ void MainComponent::restoreSettings()
     settings.applyTo (engine.getMic());
     settings.applyAuxTo (engine.getAux());
 
+    for (int i = 0; i < AudioEngine::numDecks; ++i)
+        settings.applyTurntableTo (i, engine.getTimecode (i));
+
     for (int deck = 0; deck < AudioEngine::numDecks; ++deck)
     {
         dispatcher.setTempoRange (deck, settings.tempoRanges[(size_t) deck]);
@@ -831,6 +834,9 @@ void MainComponent::saveSettings()
     state.captureFrom (engine.getMixer(), engine.getSampler());
     state.captureFrom (engine.getMic());
     state.captureAuxFrom (engine.getAux());
+
+    for (int i = 0; i < AudioEngine::numDecks; ++i)
+        state.captureTurntableFrom (i, engine.getTimecode (i));
     state.outputMode = engine.getOutputMode();
 
     for (int deck = 0; deck < AudioEngine::numDecks; ++deck)
