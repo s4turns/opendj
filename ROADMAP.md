@@ -62,6 +62,7 @@ that was listed after it except video.
 | Stem pads, an effect on one stem, preparing ahead (#22) | 🚧 | `Deck::setStemFxEnabled` and friends, `src/ui/StemPrepareMenu.h`. Tested with hand-built stems and a stand-in separator; not yet run with a real separation model |
 | MIDI learn (#19) | 🚧 | `src/control/MidiLearn.*`, in the Controller panel. Tested with messages fed in where a device delivers them; not yet on a controller |
 | Ableton Link (#29) | 🚧 | `src/core/LinkSession.*`, `AudioEngine::updateLink`. Two engines find each other and keep tempo and beat over the network. Not yet tried with another application |
+| Lights (#32) | 🚧 | `src/light/`, `src/ui/LightsComponent.*`. DMX over Art-Net, sACN and USB Pro, and OS2L. Not yet tried with real lights |
 | Sandbox preview (#26) | ✅ | `Deck::startPreview`, `Deck::renderPreview`: a second playhead on the cue bus alone. The master is the same to the sample with one running. Not yet heard on real headphones |
 | Keyboard shortcuts of your own (#27) | ✅ | `src/control/KeyMap.*`, `src/ui/KeyboardSetupComponent.*`: any key on any action a button can do |
 | Controllers beyond the DJ-202 (#4) | 🚧 | Seven mappings in `mappings/`, translated from Mixxx's by `scripts/import-mixxx-mapping.py`. Tested by reading them back, not yet on any of the hardware. See Controllers below |
@@ -130,7 +131,7 @@ Some of it is partly there already: pitch bend through the jog wheel's nudge.
 | --- | --- |
 | Video and karaoke | Already listed above as probably its own project |
 | Streaming services (#31) | Tidal, Beatport, SoundCloud and the rest need commercial agreements, which may not be open to a GPL project |
-| Lighting (#32) | DMX and OS2L |
+| Lighting (#32) | Done: DMX over Art-Net, sACN and USB Pro with four shows, and the beat and buttons to lighting software over OS2L. Tested against the published packet formats and over a network connection, not yet with real lights |
 | Everything around it (#33) | A remote control app, scripting, skins, cloud sync. VST3 effects, also listed there, are done (#34) |
 
 ## Platforms

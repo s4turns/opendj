@@ -47,6 +47,7 @@ target_sources(opendj-tests PRIVATE
     StemQueue_test.cpp
     WaveformMath_test.cpp
     StemDsp_test.cpp
+    Lights_test.cpp
     LinkSession_test.cpp
     OwnedProcess_test.cpp
     Library_test.cpp

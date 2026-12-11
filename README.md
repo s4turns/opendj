@@ -322,6 +322,35 @@ Your decks are kept on the beat by running them up to 1% fast or slow, which can
 Start and stop are not shared. On a Mac, the system asks once whether OpenDJ may use the local
 network.
 
+## Lights
+
+**Lights**, along the bottom, makes lights follow the music. It is off until you turn it on, and
+there are two ways to use it.
+
+**DMX** drives the lights from OpenDJ. Choose how they are connected:
+
+| Through | What you need |
+|---|---|
+| Art-Net | A network node. **Find** looks for one, or type its address |
+| sACN (E1.31) | A network node. Nothing to type, as long as the universe matches |
+| USB Pro | Enttec's DMX USB Pro, or an interface that works the same way |
+
+Then **Add** each light: the DMX address it is set to, and what its channels do, one letter each
+in the order its manual gives them. `DRGBW` is a dimmer followed by red, green, blue and white;
+`F` holds a channel fully open, and `-` leaves one at nothing. Four shows follow the deck the
+room hears: a colour wash, a pulse on the beat, a chase, and one that follows the sound. **Early
+by** tells slow lights sooner. Art-Net counts universes from 0 and sACN from 1.
+
+**Lighting software** sends the beat to a program that runs the lights, over OS2L. It finds one
+that announces itself, or QLC+ on the same computer; otherwise type its address. The eight
+buttons press the buttons of the same name over there.
+
+Keys and controllers can do all of this with `lights.blackout`, `lights.program`,
+`lights.brightness`, `lights.button` and `lights.command`.
+
+No light flashes more than three times a second, whatever the music or the decks are doing,
+because faster flashing can set off seizures. There is no strobe.
+
 ## Previewing ahead
 
 **Preview** on a deck plays another part of its track in the headphones while the deck itself plays

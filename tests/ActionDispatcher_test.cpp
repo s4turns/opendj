@@ -850,3 +850,74 @@ TEST_CASE ("the preview can be started, moved and stopped from a controller", "[
     REQUIRE_FALSE (deck.isPreviewing());
     REQUIRE_FALSE (engine.getDeck (0).isPreviewing());
 }
+
+TEST_CASE ("Lights answer to keys and controllers", "[dispatcher][lights]")
+{
+    juce::ScopedJuceInitialiser_GUI juce;
+    AudioEngine engine;
+    ActionDispatcher dispatcher (engine);
+    auto& lights = engine.getLights();
+
+    const auto send = [&dispatcher] (Action action, int slot, float value) { dispatcher.dispatch ({ action, 0, slot, value }); };
+
+    send (Action::lightBlackout, 0, 1.0f);
+    send (Action::lightBlackout, 0, 0.0f);      // letting go does nothing
+    REQUIRE (lights.isBlackout());
+    send (Action::lightBlackout, 0, 1.0f);
+    REQUIRE_FALSE (lights.isBlackout());
+
+    send (Action::lightProgram, 2, 1.0f);
+    send (Action::lightProgram, 3, 0.0f);
+    REQUIRE (lights.getSettings().program == LightProgram::chase);
+    send (Action::lightProgram, 7, 1.0f);       // there is no such thing to do
+    REQUIRE (lights.getSettings().program == LightProgram::chase);
+
+    send (Action::lightBrightness, 0, 0.25f);
+    REQUIRE (lights.getSettings().brightness == 0.25f);
+
+    // With nothing to hear them these do nothing.
+    send (Action::lightButton, 1, 1.0f);
+    send (Action::lightCommand, 1, 0.5f);
+
+    juce::StreamingSocket software;
+    REQUIRE (software.createListener (0, "127.0.0.1"));
+
+    auto settings = lights.getSettings();
+    settings.os2l = true;
+    settings.os2lAddress = "127.0.0.1:" + juce::String (software.getBoundPort());
+    settings.buttons[1] = "fog";
+    lights.apply (settings);
+
+    REQUIRE (software.waitUntilReady (true, 8000) == 1);
+    const std::unique_ptr<juce::StreamingSocket> socket (software.waitForNextConnection());
+    REQUIRE (socket != nullptr);
+
+    const auto waitFor = [] (const std::function<bool()>& condition)
+    {
+        for (int i = 0; i < 800 && ! condition(); ++i)
+            juce::Thread::sleep (10);
+
+        return condition();
+    };
+
+    REQUIRE (waitFor ([&] { return lights.isOs2lConnected(); }));
+
+    send (Action::lightButton, 1, 1.0f);
+    send (Action::lightButton, 1, 0.0f);
+    send (Action::lightCommand, 4, 0.5f);
+
+    juce::String heard;
+
+    REQUIRE (waitFor ([&]
+    {
+        char data[512];
+
+        if (socket->waitUntilReady (true, 0) == 1)
+            if (const auto size = socket->read (data, sizeof (data), false); size > 0)
+                heard << juce::String::fromUTF8 (data, size);
+
+        return heard.contains ("cmd");
+    }));
+
+    REQUIRE (heard == R"({"evt":"btn","name":"fog","state":"on"}{"evt":"btn","name":"fog","state":"off"}{"evt":"cmd","id":5,"param":50.0})");
+}

@@ -352,6 +352,7 @@ juce::var SessionState::toVar() const
     root->setProperty ("camelot_keys", camelotKeys);
     root->setProperty ("auto_gain", autoGain);
     root->setProperty ("link", link);
+    root->setProperty ("lights", lights.toVar());
 
     root->setProperty ("output_mode", opendj::toString (outputMode));
 
@@ -492,6 +493,9 @@ SessionState SessionState::fromVar (const juce::var& source)
     state.camelotKeys = flag (source, "camelot_keys", state.camelotKeys);
     state.autoGain = flag (source, "auto_gain", state.autoGain);
     state.link = flag (source, "link", state.link);
+
+    if (const auto lights = arrayOf (source, "lights"); lights.getDynamicObject() != nullptr)
+        state.lights = LightSettings::fromVar (lights);
 
     state.outputMode = outputModeFromString (text (source, "output_mode"));
 

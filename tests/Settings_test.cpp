@@ -41,6 +41,20 @@ namespace
         state.autoGain = true;
         state.link = true;
 
+        state.lights.os2l = true;
+        state.lights.os2lAddress = "lights.local";
+        state.lights.buttons[4] = "strobe";
+        state.lights.dmx = true;
+        state.lights.connection = opendj::DmxConnection::sAcn;
+        state.lights.address = "2.0.0.10";
+        state.lights.universe = 9;
+        state.lights.serialPort = "/dev/cu.usbserial-1";
+        state.lights.fixtures = { { "Left", 1, "DRGB" }, { "Right", 5, "RGBW" } };
+        state.lights.program = opendj::LightProgram::chase;
+        state.lights.brightness = 0.35f;
+        state.lights.leadMs = 40.0;
+        state.lights.sourceId = "00112233445566778899aabbccddeeff";
+
         state.samplerGain = 0.55f;
         state.samplerCue = true;
         state.windowBounds = "100 120 1600 900";
@@ -111,6 +125,20 @@ namespace
         REQUIRE (a.camelotKeys == b.camelotKeys);
         REQUIRE (a.autoGain == b.autoGain);
         REQUIRE (a.link == b.link);
+
+        REQUIRE (a.lights.os2l == b.lights.os2l);
+        REQUIRE (a.lights.os2lAddress == b.lights.os2lAddress);
+        REQUIRE (a.lights.buttons == b.lights.buttons);
+        REQUIRE (a.lights.dmx == b.lights.dmx);
+        REQUIRE (a.lights.connection == b.lights.connection);
+        REQUIRE (a.lights.address == b.lights.address);
+        REQUIRE (a.lights.universe == b.lights.universe);
+        REQUIRE (a.lights.serialPort == b.lights.serialPort);
+        REQUIRE (a.lights.fixtures == b.lights.fixtures);
+        REQUIRE (a.lights.program == b.lights.program);
+        REQUIRE_THAT (a.lights.brightness, WithinAbs (b.lights.brightness, 1.0e-4f));
+        REQUIRE_THAT (a.lights.leadMs, WithinAbs (b.lights.leadMs, 1.0e-9));
+        REQUIRE (a.lights.sourceId == b.lights.sourceId);
         REQUIRE_THAT (a.samplerGain, WithinAbs (b.samplerGain, 1.0e-4f));
         REQUIRE (a.samplerCue == b.samplerCue);
         REQUIRE (a.samplerFiles == b.samplerFiles);

@@ -512,6 +512,28 @@ void ActionDispatcher::dispatch (const ActionMessage& message)
                 engine.getLink().setEnabled (! engine.getLink().isEnabled());
             break;
 
+        case Action::lightBlackout:
+            if (pressed)
+                engine.getLights().setBlackout (! engine.getLights().isBlackout());
+            break;
+
+        case Action::lightProgram:
+            if (pressed && juce::isPositiveAndBelow (message.slot, numLightPrograms))
+                engine.getLights().setProgram ((LightProgram) message.slot);
+            break;
+
+        case Action::lightBrightness:
+            engine.getLights().setBrightness (message.value);
+            break;
+
+        case Action::lightButton:
+            engine.getLights().pressButton (message.slot, pressed);
+            break;
+
+        case Action::lightCommand:
+            engine.getLights().sendCommand (message.slot, message.value);
+            break;
+
         case Action::channelFilter:
             mixer.setChannelFilter (deckIndex, message.value);
             break;

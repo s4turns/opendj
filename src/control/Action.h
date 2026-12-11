@@ -184,6 +184,13 @@ enum class Action
 
     linkToggle,         ///< press joins or leaves the Ableton Link session
 
+    // Lights. deck is unused.
+    lightBlackout,      ///< press puts the lights out, or lets them back on
+    lightProgram,       ///< press picks what they do: slot 0 wash, 1 pulse, 2 chase, 3 sound
+    lightBrightness,    ///< how bright they are, all of them
+    lightButton,        ///< button `slot` of the lighting software, for as long as it is held
+    lightCommand,       ///< sends the lighting software a value, as command `slot`
+
     // Track browser. deck and slot are unused.
     browseScroll,       ///< value is signed rows to move the selection, not normalised
 

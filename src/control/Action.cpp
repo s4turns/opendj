@@ -17,7 +17,7 @@ namespace
 
     // One table, read in both directions, so a name can never disagree with
     // itself between the parser and the writer.
-    constexpr std::array<Entry, 92> actionNames
+    constexpr std::array<Entry, 97> actionNames
     {{
         { Action::deckPlayToggle,   "deck.play_toggle" },
         { Action::deckPlay,         "deck.play" },
@@ -106,6 +106,11 @@ namespace
         { Action::auxToggle,        "aux.toggle" },
         { Action::auxGain,          "aux.gain" },
         { Action::linkToggle,       "link.toggle" },
+        { Action::lightBlackout,    "lights.blackout" },
+        { Action::lightProgram,     "lights.program" },
+        { Action::lightBrightness,  "lights.brightness" },
+        { Action::lightButton,      "lights.button" },
+        { Action::lightCommand,     "lights.command" },
         { Action::deckWaveformZoom, "deck.waveform_zoom" },
         { Action::browseScroll,     "browse.scroll" },
         { Action::stemsPrepareSelected, "stems.prepare_selected" },
@@ -166,6 +171,11 @@ bool actionTakesDeck (Action action)
         case Action::auxToggle:
         case Action::auxGain:
         case Action::linkToggle:
+        case Action::lightBlackout:
+        case Action::lightProgram:
+        case Action::lightBrightness:
+        case Action::lightButton:
+        case Action::lightCommand:
         case Action::browseScroll:
         case Action::stemsPrepareSelected:
         case Action::stemsPrepareCancel:
@@ -204,6 +214,9 @@ bool actionTakesSlot (Action action)
         case Action::samplerTrigger:
         case Action::samplerStop:
         case Action::samplerBank:
+        case Action::lightProgram:
+        case Action::lightButton:
+        case Action::lightCommand:
             return true;
 
         default:
@@ -236,6 +249,8 @@ bool isContinuous (Action action)
         case Action::samplerGain:
         case Action::micGain:
         case Action::auxGain:
+        case Action::lightBrightness:
+        case Action::lightCommand:
         case Action::padMode:       // a code carried in the velocity, not a press
         case Action::deckWaveformZoom:
         case Action::browseScroll:

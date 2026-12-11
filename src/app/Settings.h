@@ -12,6 +12,7 @@
 #include "core/OutputRouter.h"
 #include "core/Sampler.h"
 #include "core/SetRecorder.h"
+#include "light/LightSettings.h"
 #include "stream/IcecastConnection.h"
 #include "stream/RtmpConnection.h"
 #include "ui/WaveformMath.h"
@@ -71,6 +72,9 @@ struct SessionState
     /** In the Ableton Link session. Off to begin with: nothing should be on the
         network without having been asked to be. */
     bool link = false;
+
+    /** The lights: what they are, where they are, and whether they are on. */
+    LightSettings lights;
 
     /** Where the master and cue busses go. Separate pairs by default: a split
         turns the master mono and puts it in one speaker, which nobody should

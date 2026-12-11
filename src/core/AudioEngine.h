@@ -11,6 +11,7 @@
 #include "analysis/AnalysisCache.h"
 #include "analysis/StemQueue.h"
 #include "analysis/StemSeparator.h"
+#include "core/BeatPosition.h"
 #include "core/Deck.h"
 #include "core/LinkSession.h"
 #include "core/MicInput.h"
@@ -18,6 +19,7 @@
 #include "core/OutputRouter.h"
 #include "core/Sampler.h"
 #include "core/SetRecorder.h"
+#include "light/LightController.h"
 #include "stream/Broadcaster.h"
 #include "stream/RtmpBroadcaster.h"
 #include "visual/Visualizer.h"
@@ -245,6 +247,10 @@ public:
         master echo is meant to lock to, not whichever deck was touched last. */
     int findMasterTempoDeck() const;
 
+    /** Where that deck is on its grid, or will be so many seconds from now as
+        it is going. From atomics only, for any thread. */
+    BeatPosition getBeatPosition (double secondsAhead = 0.0) const;
+
     /** What the room is hearing, for the visuals to name: the loudest playing
         deck by its fader and the crossfader, with or without a beat grid.
         Empty when nothing is playing. */
@@ -366,6 +372,9 @@ public:
         having to know either end. */
     Visualizer& getVisualizer() noexcept { return visualizer; }
 
+    /** Lights: DMX from here, and beats and buttons to lighting software. */
+    LightController& getLights() noexcept { return lights; }
+
     /** Starts recording at the open device's sample rate, in the format the
         settings ask for. Returns the file, or an invalid file with `error`
         filled in. */
@@ -424,6 +433,7 @@ private:
     Visualizer visualizer;
 
     LinkSession link;
+    LightController lights { [this] (double ahead) { return getBeatPosition (ahead); } };
 
     /** What the audio thread needs to say where a deck is against the Link
         session, and what it says. It cannot read an analysis for itself. */

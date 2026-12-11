@@ -135,6 +135,7 @@ AudioEngine::~AudioEngine()
 void AudioEngine::stop()
 {
     stopTimer();
+    lights.stop();
 
     // The callback goes first and the device with it, so nothing below can be
     // reached from the device thread while it is being pulled apart.
@@ -894,6 +895,7 @@ juce::String AudioEngine::getDeviceDescription() const
 
 void AudioEngine::prepareToPlay (double sampleRate, int blockSize)
 {
+    lights.prepare (sampleRate);
     preparedSampleRate = sampleRate > 0.0 ? sampleRate : 44100.0;
 
     for (auto& buffer : deckBuffers)
@@ -1041,6 +1043,9 @@ void AudioEngine::renderNextBlock (float* const* outputs, int numOutputChannels,
     // for the same reason a listener does. Same bargain, same cost when off.
     visualizer.write (tap, numSamples);
 
+    // And the lights, which only want to know how loud it is.
+    lights.writeAudio (tap, numSamples);
+
     routeOutputs (masterView, cueView, outputs, numOutputChannels, numSamples,
                   outputMode.load (std::memory_order_relaxed));
 }
@@ -1094,6 +1099,34 @@ void AudioEngine::updateEchoTimes()
 int AudioEngine::findMasterTempoDeck() const
 {
     return findLoudestPlayingDeck (true);
+}
+
+BeatPosition AudioEngine::getBeatPosition (double secondsAhead) const
+{
+    BeatPosition result;
+    const auto index = findMasterTempoDeck();
+
+    if (index < 0)
+        return result;
+
+    const auto& deck = *decks[(size_t) index];
+    const auto analysis = deck.getAnalysis();
+
+    if (analysis == nullptr || ! analysis->hasTempo())
+        return result;
+
+    const auto now = deck.getPositionSeconds();
+    auto seconds = now + secondsAhead * deck.getTempoRatio();
+
+    // What comes after the end of a loop is the start of it.
+    if (const auto start = deck.getLoopStartSeconds(), end = deck.getLoopEndSeconds();
+        deck.isLoopEnabled() && deck.hasLoop() && end > start && now < end && seconds >= end)
+        seconds = start + std::fmod (seconds - start, end - start);
+
+    result.deck = index;
+    result.beat = (seconds - analysis->firstBeatSeconds) / analysis->secondsPerBeat();
+    result.bpm = analysis->bpm * deck.getTempoRatio();
+    return result;
 }
 
 juce::String AudioEngine::getNowPlayingTitle() const

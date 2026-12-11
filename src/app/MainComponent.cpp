@@ -11,6 +11,7 @@
 #include "app/MainComponent.h"
 
 #include "ui/KeyboardSetupComponent.h"
+#include "ui/LightsComponent.h"
 #include "ui/MidiSetupComponent.h"
 
 #include <iostream>
@@ -326,6 +327,10 @@ MainComponent::MainComponent()
     addChildComponent (linkButton);
     linkButton.setVisible (LinkSession::isAvailable());
 
+    lightsButton.setTooltip ("Lights that follow the music: over DMX, or through lighting software");
+    lightsButton.onClick = [this] { lightsWindow = LightsComponent::show (engine.getLights()); };
+    addAndMakeVisible (lightsButton);
+
     loadKeyMap();
     addKeyListener (this);
     setWantsKeyboardFocus (true);
@@ -343,6 +348,9 @@ MainComponent::MainComponent()
 
 MainComponent::~MainComponent()
 {
+    // Before anything is saved, since closing it keeps what was being typed.
+    lightsWindow.deleteAndZero();
+
     // Settings first, while the device is still open: asking a closed device
     // what it was gets an empty answer, and the whole point is to reopen it.
     // Everything read here is an atomic or message thread state, so a running
@@ -648,6 +656,19 @@ void MainComponent::timerCallback()
                    << (peers == 0 ? juce::String ("nobody else there") : juce::String (peers) + (peers == 1 ? " other" : " others"));
     }
 
+    {
+        auto& lights = engine.getLights();
+        const auto lightSettings = lights.getSettings();
+        const auto wanted = lightSettings.dmx || lightSettings.os2l;
+        const auto there = (! lightSettings.dmx || lights.isDmxConnected())
+                        && (! lightSettings.os2l || lights.isOs2lConnected());
+
+        lightsButton.setColour (juce::TextButton::buttonColourId,
+                                ! wanted              ? juce::Colour (0xff2c2c34)
+                                : lights.isBlackout() ? juce::Colour (0xffc0392b)
+                                : there               ? juce::Colour (0xff2e8b57) : juce::Colour (0xff4a5a50));
+    }
+
     if (const auto visualsStatus = visualizer.getStatusMessage(); visualsStatus.isNotEmpty())
         status << "  |  " << visualsStatus;
 
@@ -761,6 +782,7 @@ void MainComponent::restoreSettings()
 
     engine.setAutoGainEnabled (settings.autoGain);
     engine.getLink().setEnabled (settings.link);
+    engine.getLights().apply (settings.lights);
 
     updateRecordingTooltip();
 
@@ -822,6 +844,7 @@ void MainComponent::saveSettings()
     state.camelotKeys = settings.camelotKeys;
     state.autoGain = engine.isAutoGainEnabled();
     state.link = engine.getLink().isEnabled();
+    state.lights = engine.getLights().getSettings();
 
     if (masterFxView != nullptr)
         state.vstPluginDirectory = masterFxView->getPluginDirectory();
@@ -1792,6 +1815,8 @@ void MainComponent::resized()
         linkButton.setBounds (footer.removeFromLeft (64));
     }
 
+    footer.removeFromLeft (6);
+    lightsButton.setBounds (footer.removeFromLeft (70));
     footer.removeFromLeft (12);
     statusLabel.setBounds (footer);
 

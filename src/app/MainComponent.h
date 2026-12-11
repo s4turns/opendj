@@ -234,6 +234,8 @@ private:
     juce::TextButton rtmpButton { "RTMP" };
     juce::TextButton visualsButton { "Visuals" };
     juce::TextButton linkButton { "Link" };
+    juce::TextButton lightsButton { "Lights" };
+    juce::Component::SafePointer<juce::DialogWindow> lightsWindow;
 
     /** A window of its own rather than a panel in this one, because a
         projector on a second screen is where the visuals belong, and the

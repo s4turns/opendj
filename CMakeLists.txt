@@ -349,6 +349,14 @@ set(OPENDJ_ENGINE_SOURCES
     ${CMAKE_SOURCE_DIR}/src/control/MidiLearn.cpp
     ${CMAKE_SOURCE_DIR}/src/control/MidiControlSurface.cpp
     ${CMAKE_SOURCE_DIR}/src/control/AlsaMidiCompat.cpp
+    ${CMAKE_SOURCE_DIR}/src/light/DmxOutput.cpp
+    ${CMAKE_SOURCE_DIR}/src/light/LightController.cpp
+    ${CMAKE_SOURCE_DIR}/src/light/LightSettings.cpp
+    ${CMAKE_SOURCE_DIR}/src/light/LightShow.cpp
+    ${CMAKE_SOURCE_DIR}/src/light/MulticastSocket.cpp
+    ${CMAKE_SOURCE_DIR}/src/light/Os2l.cpp
+    ${CMAKE_SOURCE_DIR}/src/light/SerialPort.cpp
+    ${CMAKE_SOURCE_DIR}/src/light/ServiceFinder.cpp
     ${CMAKE_SOURCE_DIR}/src/library/Library.cpp
     ${CMAKE_SOURCE_DIR}/src/library/LibraryScanner.cpp
     ${CMAKE_SOURCE_DIR}/src/library/CollectionImport.cpp
@@ -369,7 +377,7 @@ if(APPLE)
     list(APPEND OPENDJ_MACOS_APP_OPTIONS
         MICROPHONE_PERMISSION_ENABLED TRUE
         MICROPHONE_PERMISSION_TEXT "OpenDJ uses audio input for the microphone mixer and broadcasts."
-        PLIST_TO_MERGE "<plist><dict><key>NSLocalNetworkUsageDescription</key><string>OpenDJ uses the local network to share its tempo with other music applications through Ableton Link.</string></dict></plist>")
+        PLIST_TO_MERGE "<plist><dict><key>NSLocalNetworkUsageDescription</key><string>OpenDJ uses the local network to share its tempo with other music applications through Ableton Link, and to control lights.</string></dict></plist>")
 endif()
 
 juce_add_gui_app(OpenDJ
@@ -402,6 +410,7 @@ target_sources(OpenDJ PRIVATE
     src/ui/DeckComponent.cpp
     src/ui/BeatGridEditor.cpp
     src/ui/KeyboardSetupComponent.cpp
+    src/ui/LightsComponent.cpp
     src/ui/MidiSetupComponent.cpp
     src/ui/PlatterComponent.cpp
     src/ui/WaveformComponent.cpp
