@@ -89,6 +89,13 @@ key.
 | 1 to 8 | Fire the sampler pads |
 | F11 | Full screen |
 
+All but F11 can be changed, on the **Keyboard** tab behind the **Controller** button. Choose what a key
+should do, press **Set key**, then the key, with Ctrl, Alt or Shift if you like. Left and right
+mean whichever deck is on that side of the window; A to D mean that deck wherever it is. A key on a
+fader or knob sets it to the level beside the list. Your keys are kept in `keyboard.json`, beside
+`settings.json`, and use the same action names as the mapping files. They do nothing while you are
+typing in a text box.
+
 Cue follows the behaviour DJs expect. While the deck is stopped, pressing cue sets the cue
 point and previews from it, and releasing returns and stops. While it is playing, pressing
 cue drops straight back to the cue point and stops there.
@@ -231,7 +238,7 @@ not accept audio alone, so they need a different machine underneath: see
 A row of eight pads under the browser holds short sounds, played over whatever the decks are
 doing. Click an empty pad to load one, or drop a file onto it. Click a loaded pad to fire it,
 shift-click to stop it, and right-click for Loop, Sync, Record from a deck, Stop and Clear. The
-number keys 1 to 8 fire the same eight pads.
+number keys 1 to 8 fire the same eight pads, unless you have given them something else to do.
 
 There are four banks of eight. The Bank button under the heading puts the next bank on the pads.
 A sound keeps playing when its bank is put away, and a dot on the button means one is still

@@ -61,6 +61,7 @@ that was listed after it except video.
 | Stem separation | ✅ | `src/analysis/StemSeparator.*`, `StemDsp.*`, a knob per stem |
 | Stem pads, an effect on one stem, preparing ahead (#22) | 🚧 | `Deck::setStemFxEnabled` and friends, `src/ui/StemPrepareMenu.h`. Tested with hand-built stems and a stand-in separator; not yet run with a real separation model |
 | MIDI learn (#19) | 🚧 | `src/control/MidiLearn.*`, in the Controller panel. Tested with messages fed in where a device delivers them; not yet on a controller |
+| Keyboard shortcuts of your own (#27) | ✅ | `src/control/KeyMap.*`, `src/ui/KeyboardSetupComponent.*`: any key on any action a button can do |
 | Controllers beyond the DJ-202 (#4) | 🚧 | Seven mappings in `mappings/`, translated from Mixxx's by `scripts/import-mixxx-mapping.py`. Tested by reading them back, not yet on any of the hardware. See Controllers below |
 | rekordbox import (#23) | ✅ | `src/library/RekordboxImport.*`: grids, hot cues, playlists, colours, ratings and comments |
 | Stems on the GPU (#36) | ✅ | `src/analysis/StemModel.*`: ONNX Runtime with CUDA on an NVIDIA card, OpenVINO on Intel graphics or the CPU. A five minute track takes 27 s on an RTX 4070 against 118 s on the CPU. Core ML on a Mac: a six minute track takes about 26 s on an M5 Pro, 2.5 times as fast as its CPU |
@@ -116,7 +117,7 @@ Some of it is partly there already: pitch bend through the jog wheel's nudge.
 | More from stems (#22) | Done: separating ahead of time from the library and playlists, four stem pads, and an echo, reverb or low pass on one stem. Tested with stems built by hand and a stand-in separator; no separation model has been run on this work |
 | Library import and metadata (#23) | iTunes and Music and Serato libraries; a tag editor; cover art. rekordbox collections import from their XML (`src/library/RekordboxImport.*`), with grids, hot cues, playlists, colours, ratings and comments, which the library now keeps |
 | Sandbox (#26) | Previewing a later moment in the headphones while the master plays on |
-| Keyboard mapper (#27) | Shortcuts of your own; today there are only Q, W, O, P and the number row |
+| Keyboard mapper (#27) | Done: the Keyboard tab behind the Controller button, saved in `keyboard.json` |
 | Ableton Link (#29) | Tempo shared with other applications and devices |
 | Timecode vinyl (#30) | Decks driven by real turntables or CDJs |
 

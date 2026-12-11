@@ -325,6 +325,7 @@ set(OPENDJ_ENGINE_SOURCES
     ${CMAKE_SOURCE_DIR}/src/analysis/StemModel.cpp
     ${CMAKE_SOURCE_DIR}/src/control/Action.cpp
     ${CMAKE_SOURCE_DIR}/src/control/ActionDispatcher.cpp
+    ${CMAKE_SOURCE_DIR}/src/control/KeyMap.cpp
     ${CMAKE_SOURCE_DIR}/src/control/MidiMapping.cpp
     ${CMAKE_SOURCE_DIR}/src/control/MidiLearn.cpp
     ${CMAKE_SOURCE_DIR}/src/control/MidiControlSurface.cpp
@@ -373,6 +374,7 @@ target_sources(OpenDJ PRIVATE
     src/ui/BrowserComponent.cpp
     src/ui/DeckComponent.cpp
     src/ui/BeatGridEditor.cpp
+    src/ui/KeyboardSetupComponent.cpp
     src/ui/MidiSetupComponent.cpp
     src/ui/PlatterComponent.cpp
     src/ui/WaveformComponent.cpp

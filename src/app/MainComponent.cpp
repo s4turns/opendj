@@ -10,6 +10,7 @@
 
 #include "app/MainComponent.h"
 
+#include "ui/KeyboardSetupComponent.h"
 #include "ui/MidiSetupComponent.h"
 
 #include <iostream>
@@ -20,20 +21,6 @@ namespace opendj
 namespace
 {
     constexpr int refreshRateHz = 30;
-
-    // Deck A on the left of the keyboard, deck B on the right, which is where
-    // every DJ application puts them.
-    // The deck here is a side of the window, not a deck index: with the swap
-    // button in play, Q and W mean whichever deck is on the left at the time.
-    struct KeyBinding { int keyCode; int side; Action action; };
-
-    const KeyBinding keyBindings[] =
-    {
-        { 'Q', 0, Action::deckCue },
-        { 'W', 0, Action::deckPlayToggle },
-        { 'O', 1, Action::deckCue },
-        { 'P', 1, Action::deckPlayToggle }
-    };
 }
 
 MainComponent::MainComponent()
@@ -305,6 +292,7 @@ MainComponent::MainComponent()
     visualsButton.onClick = [this] { toggleVisuals(); };
     addAndMakeVisible (visualsButton);
 
+    midiSettingsButton.setTooltip ("Set up a controller, or choose your own keyboard shortcuts");
     midiSettingsButton.onClick = [this] { showMidiSettings(); };
     addAndMakeVisible (midiSettingsButton);
 
@@ -317,6 +305,7 @@ MainComponent::MainComponent()
     statusLabel.setFont (juce::FontOptions (12.0f));
     addAndMakeVisible (statusLabel);
 
+    loadKeyMap();
     addKeyListener (this);
     setWantsKeyboardFocus (true);
 
@@ -484,6 +473,10 @@ void MainComponent::loadInitialTracks (const juce::StringArray& paths)
 void MainComponent::timerCallback()
 {
     autoMix.tick (juce::Time::getMillisecondCounterHiRes() / 1000.0);
+
+    // A key let go of while another window had the keyboard is never reported
+    // here, and a cue held by it would go on for ever.
+    keyboard.releaseKeys (juce::KeyPress::isKeyCurrentlyDown);
 
     {
         nowPlaying.setNowPlaying (engine.getNowPlayingTitle());
@@ -653,63 +646,33 @@ bool MainComponent::keyPressed (const juce::KeyPress& key, juce::Component*)
         return true;
     }
 
-    for (const auto& binding : keyBindings)
-    {
-        if (! key.isKeyCode (binding.keyCode))
-            continue;
-
-        const auto deckIndex = visibleDecks[(size_t) binding.side];
-
-        if (binding.action == Action::deckCue)
-        {
-            // Key repeat would re-trigger cue over and over, so only the first
-            // press counts; keyStateChanged sends the matching release.
-            if (cueKeyHeld[(size_t) deckIndex] != 0)
-                return true;
-
-            cueKeyHeld[(size_t) deckIndex] = binding.keyCode;
-        }
-
-        dispatcher.dispatch ({ binding.action, deckIndex, 0, 1.0f });
-        return true;
-    }
-
-    // The number row fires the sampler pads of the bank on show, so a machine
-    // with no controller on it still has eight sounds under one hand.
-    for (int pad = 0; pad < Sampler::numPads; ++pad)
-    {
-        if (key.isKeyCode ('1' + pad))
-        {
-            dispatcher.dispatch ({ Action::samplerTrigger, 0, pad, 1.0f });
-            return true;
-        }
-    }
-
-    return false;
+    return keyboard.keyPressed (key.getTextDescription(), key.getKeyCode(), visibleDecks);
 }
 
 bool MainComponent::keyStateChanged (bool, juce::Component*)
 {
-    for (const auto& binding : keyBindings)
-    {
-        if (binding.action != Action::deckCue)
-            continue;
-
-        // Released against the deck it was pressed on, so swapping decks with
-        // a cue key held down does not leave that deck stuck in preview.
-        for (int deckIndex = 0; deckIndex < AudioEngine::numDecks; ++deckIndex)
-        {
-            auto& heldBy = cueKeyHeld[(size_t) deckIndex];
-
-            if (heldBy == binding.keyCode && ! juce::KeyPress::isKeyCurrentlyDown (heldBy))
-            {
-                heldBy = 0;
-                dispatcher.dispatch ({ Action::deckCue, deckIndex, 0, 0.0f });
-            }
-        }
-    }
-
+    keyboard.releaseKeys (juce::KeyPress::isKeyCurrentlyDown);
     return false;
+}
+
+juce::File MainComponent::keyMapFile()
+{
+    return SessionState::defaultFile().getSiblingFile ("keyboard.json");
+}
+
+void MainComponent::loadKeyMap()
+{
+    const auto file = keyMapFile();
+
+    if (! file.existsAsFile())
+        return;
+
+    KeyMap loaded;
+
+    if (const auto result = KeyMap::loadFromFile (file, loaded, keyMapNotes); result.wasOk())
+        keyboard.keyMap = loaded;
+    else
+        keyMapNotes.add (result.getErrorMessage() + " The default keys are in use.");
 }
 
 bool MainComponent::isInterestedInFileDrag (const juce::StringArray& files)
@@ -1738,8 +1701,19 @@ void MainComponent::showVisualsWindow()
 void MainComponent::showMidiSettings()
 {
     juce::DialogWindow::LaunchOptions options;
-    options.content.setOwned (new MidiSetupComponent (midi));
-    options.dialogTitle = "Controller setup";
+    auto* tabs = new juce::TabbedComponent (juce::TabbedButtonBar::TabsAtTop);
+    tabs->setTabBarDepth (28);
+    tabs->setOutline (0);
+    tabs->addTab ("Controller", juce::Colour (0xff1c1c22), new MidiSetupComponent (midi), true);
+    tabs->addTab ("Keyboard", juce::Colour (0xff1c1c22),
+                  new KeyboardSetupComponent (keyboard.keyMap,
+                                              [this] { return keyboard.keyMap.saveToFile (keyMapFile()); },
+                                              keyMapNotes),
+                  true);
+    tabs->setSize (620, 608);
+
+    options.content.setOwned (tabs);
+    options.dialogTitle = "Controller and keyboard";
     options.dialogBackgroundColour = juce::Colour (0xff1c1c22);
     options.escapeKeyTriggersCloseButton = true;
     options.useNativeTitleBar = true;

@@ -33,6 +33,7 @@ target_sources(opendj-tests PRIVATE
     TrackDecoder_test.cpp
     TrackAnalyser_test.cpp
     KeyDetector_test.cpp
+    KeyMap_test.cpp
     MidiMapping_test.cpp
     MidiLearn_test.cpp
     AngleMath_test.cpp

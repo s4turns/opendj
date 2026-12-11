@@ -14,6 +14,7 @@
 #include <juce_gui_basics/juce_gui_basics.h>
 
 #include "control/ActionDispatcher.h"
+#include "control/KeyMap.h"
 #include "control/MidiControlSurface.h"
 #include "core/AudioEngine.h"
 #include "library/Library.h"
@@ -92,6 +93,10 @@ private:
     void timerCallback() override;
     bool keyPressed (const juce::KeyPress& key, juce::Component* origin) override;
     bool keyStateChanged (bool isKeyDown, juce::Component* origin) override;
+
+    /** The user's own shortcuts, beside the settings. */
+    static juce::File keyMapFile();
+    void loadKeyMap();
 
     bool isInterestedInFileDrag (const juce::StringArray& files) override;
     void filesDropped (const juce::StringArray& files, int x, int y) override;
@@ -181,6 +186,10 @@ private:
     AutoMix autoMix { engine };
     ActionDispatcher dispatcher { engine };
     MidiControlSurface midi { engine, dispatcher };
+    KeyboardInput keyboard { dispatcher };
+
+    /** What was wrong with the key map's file, for the panel to say. */
+    juce::StringArray keyMapNotes;
 
     // Before the views, so the effects panel never outlives the host its
     // plugins came from.
@@ -240,12 +249,6 @@ private:
 
     /** Read before the device is opened, written when the window closes. */
     SessionState settings;
-
-    // Cue keys are momentary, so their press and release have to be paired up.
-    // The key code is kept rather than a flag, because a deck can be swapped
-    // out from under a held key and still has to be released by the right one.
-    std::array<int, AudioEngine::numDecks> cueKeyHeld {};
-
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (MainComponent)
 };
 
