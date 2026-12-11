@@ -429,6 +429,7 @@ void Mixer::reset()
 }
 
 void Mixer::processBlock (const std::array<juce::AudioBuffer<float>*, numChannels>& deckBuffers,
+                          const std::array<const juce::AudioBuffer<float>*, numChannels>& previews,
                           juce::AudioBuffer<float>& master,
                           juce::AudioBuffer<float>& cue)
 {
@@ -484,7 +485,16 @@ void Mixer::processBlock (const std::array<juce::AudioBuffer<float>*, numChannel
 
         strip.reverbWet.setTargetValue (strip.reverbAmount.load (std::memory_order_relaxed));
 
-        const auto monitoring = strip.cueEnabled.load (std::memory_order_relaxed);
+        const auto* preview = previews[c];
+
+        if (preview != nullptr && (preview->getNumSamples() < numSamples || preview->getNumChannels() < 2))
+            preview = nullptr;
+
+        const auto monitoring = preview == nullptr && strip.cueEnabled.load (std::memory_order_relaxed);
+
+        if (preview != nullptr)
+            for (int ch = 0; ch < 2; ++ch)
+                cue.addFrom (ch, 0, *preview, ch, 0, numSamples);
 
         // The channel is built into a buffer first, because the reverb works on
         // a block rather than a sample at a time. The fader and crossfader are

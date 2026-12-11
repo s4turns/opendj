@@ -308,6 +308,21 @@ void ActionDispatcher::dispatch (const ActionMessage& message)
                 deck.beatJump (-loopBeatsForSlot (message.slot));
             break;
 
+        case Action::deckPreviewToggle:
+            if (pressed)
+                deck.togglePreview();
+            break;
+
+        case Action::deckPreviewForward:
+            if (pressed)
+                deck.jumpPreview (loopBeatsForSlot (message.slot));
+            break;
+
+        case Action::deckPreviewBack:
+            if (pressed)
+                deck.jumpPreview (-loopBeatsForSlot (message.slot));
+            break;
+
         case Action::deckQuantizeToggle:
             if (pressed)
                 deck.toggleQuantize();

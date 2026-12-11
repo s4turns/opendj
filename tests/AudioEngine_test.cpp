@@ -190,6 +190,74 @@ TEST_CASE ("a loaded deck that is not playing is silent", "[engine][decks]")
     REQUIRE (h.render (0) == 0.0f);
 }
 
+TEST_CASE ("a preview is heard in the headphones and nowhere else", "[engine][preview]")
+{
+    ScopedJuce scoped;
+    ToneFile tone;
+
+    for (int deckIndex = 0; deckIndex < AudioEngine::numDecks; ++deckIndex)
+    {
+        INFO ("deck " << deckIndex);
+
+        Harness h;
+        auto& deck = h.engine.getDeck (deckIndex);
+        REQUIRE (deck.loadFile (tone.get()));
+        h.engine.getMixer().setCueGain (1.0f);
+        h.engine.getMixer().setCueMix (0.0f);
+
+        // Stopped, so anything in the speakers at all came from the preview.
+        deck.startPreview (0.5);
+        REQUIRE (h.render (2) > 0.1f);
+        REQUIRE (h.render (3) > 0.1f);
+        REQUIRE (h.render (0) == 0.0f);
+        REQUIRE (h.render (1) == 0.0f);
+
+        deck.stopPreview();
+        REQUIRE (h.render (2) == 0.0f);
+    }
+}
+
+TEST_CASE ("what the room hears is the same to the sample with a preview running", "[engine][preview]")
+{
+    ScopedJuce scoped;
+    ToneFile tone;
+    Harness with, without;
+
+    with.loadAndPlay (0, tone.get());
+    without.loadAndPlay (0, tone.get());
+    with.engine.getDeck (0).startPreview (1.0);
+
+    for (int block = 0; block < 40; ++block)
+    {
+        with.render (0, 1);
+        without.render (0, 1);
+
+        REQUIRE (with.storage[0] == without.storage[0]);
+        REQUIRE (with.storage[1] == without.storage[1]);
+    }
+}
+
+TEST_CASE ("a preview takes the place of the deck's own cue rather than joining it", "[engine][preview]")
+{
+    ScopedJuce scoped;
+    ToneFile tone;
+    Harness h;
+
+    h.loadAndPlay (0, tone.get());
+    auto& mixer = h.engine.getMixer();
+    mixer.setCueGain (0.2f);
+    mixer.setCueMix (0.0f);
+    mixer.setChannelCue (0, true);
+
+    const auto deckAlone = h.render (2);
+    h.engine.getDeck (0).startPreview (1.0);
+    const auto previewing = h.render (2);
+
+    REQUIRE (deckAlone > 0.01f);
+    REQUIRE (previewing < deckAlone * 1.1f);
+    REQUIRE (previewing > deckAlone * 0.5f);
+}
+
 TEST_CASE ("two decks together are louder than one", "[engine][decks]")
 {
     ScopedJuce scoped;

@@ -803,3 +803,50 @@ TEST_CASE ("a track measured on loading tells the library what it found", "[cont
     REQUIRE (cache.found.load() < 0.0);
     REQUIRE (cache.stored.load() == 0);   // the rest was known already, and not written over itself
 }
+
+TEST_CASE ("the preview can be started, moved and stopped from a controller", "[actions][preview]")
+{
+    AudioEngine engine;
+    ActionDispatcher dispatcher (engine);
+    ClickTrack track;
+    engine.prepareToPlay (48000.0, 512);
+
+    auto& deck = engine.getDeck (1);
+    REQUIRE (deck.loadFile (track.file.getFile()));
+    REQUIRE (deck.setBeatGrid (120.0, 0.0));
+
+    std::array<std::vector<float>, 4> storage;
+    std::array<float*, 4> outputs {};
+
+    for (size_t i = 0; i < storage.size(); ++i)
+    {
+        storage[i].assign (512, 0.0f);
+        outputs[i] = storage[i].data();
+    }
+
+    const auto run = [&]
+    {
+        for (int i = 0; i < 4; ++i)
+            engine.renderNextBlock (outputs.data(), 4, 512);
+    };
+
+    dispatcher.dispatch ({ Action::deckPreviewToggle, 1, 0, 1.0f });
+    dispatcher.dispatch ({ Action::deckPreviewToggle, 1, 0, 0.0f });   // letting go does nothing
+    REQUIRE (deck.isPreviewing());
+    run();
+    const auto start = deck.getPreviewSeconds();
+
+    // Slot 4 is four beats, slot 5 eight.
+    dispatcher.dispatch ({ Action::deckPreviewForward, 1, 4, 1.0f });
+    dispatcher.dispatch ({ Action::deckPreviewForward, 1, 4, 0.0f });
+    run();
+    REQUIRE (std::abs (deck.getPreviewSeconds() - start - 2.0) < 0.1);
+
+    dispatcher.dispatch ({ Action::deckPreviewBack, 1, 5, 1.0f });
+    run();
+    REQUIRE (std::abs (deck.getPreviewSeconds() - start + 2.0) < 0.2);
+
+    dispatcher.dispatch ({ Action::deckPreviewToggle, 1, 0, 1.0f });
+    REQUIRE_FALSE (deck.isPreviewing());
+    REQUIRE_FALSE (engine.getDeck (0).isPreviewing());
+}

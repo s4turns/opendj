@@ -378,7 +378,7 @@ private:
     StemQueue::Config makeStemQueueConfig();
     void giveStemsToDecks (const juce::File& track);
 
-    std::array<juce::AudioBuffer<float>, numDecks> deckBuffers;
+    std::array<juce::AudioBuffer<float>, numDecks> deckBuffers, previewBuffers;
     juce::AudioBuffer<float> masterBuffer;
     juce::AudioBuffer<float> cueBuffer;
 

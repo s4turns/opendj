@@ -305,6 +305,19 @@ so it has to be the same device the mic is on:
 - **Audio interfaces:** many have a loopback channel pair built in, which is the simplest way to
   get a mic and the computer's audio on one device.
 
+## Previewing ahead
+
+**Preview** on a deck plays another part of its track in the headphones while the deck itself plays
+on and the room hears nothing. Use it to check where a track breaks down, or how its outro sits
+against the next one. Right-click the overview waveform to choose where; the purple line shows
+where the headphones are. Without a choice it starts 32 beats ahead, or where you last previewed
+that track.
+
+With quantize on, the preview runs in step with the playing deck, so it can be heard against
+whatever that deck is synced to. It follows the tempo fader, but not key lock, stems or loops.
+While it runs it takes the place of that deck's cue in the headphones. Controllers and keys have
+`deck.preview_toggle`, `deck.preview_forward` and `deck.preview_back`.
+
 ## Headphones on a stereo interface
 
 Headphone cue normally lives on outputs 3 and 4, which a four channel interface such as the

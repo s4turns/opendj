@@ -3254,3 +3254,250 @@ TEST_CASE ("a stem echo forgets everything at once, however far round its line h
 
     REQUIRE (juce::exactlyEqual (afterwards, 0.0f));
 }
+
+//==============================================================================
+// Preview
+//==============================================================================
+
+namespace
+{
+    /** A fixture whose track is its own ruler: each sample is worth how far
+        through the track it is, so what comes out says where it was read. */
+    struct RulerFixture : Fixture
+    {
+        static constexpr double seconds = 40.0;
+
+        RulerFixture()
+        {
+            const auto numSamples = static_cast<int> (seconds * 44100.0);
+            juce::AudioBuffer<float> content (2, numSamples);
+
+            for (int i = 0; i < numSamples; ++i)
+                for (int ch = 0; ch < 2; ++ch)
+                    content.setSample (ch, i, static_cast<float> (i / (double) numSamples));
+
+            writeTrack (content, 44100.0, 24);
+            REQUIRE (deck->loadFile (temporaryFile.getFile()));
+            preview.setSize (2, blockSize);
+        }
+
+        /** A block of the deck and of its preview. Returns whether there is one. */
+        bool step()
+        {
+            deck->processBlock (buffer);
+            return deck->renderPreview (preview);
+        }
+
+        /** Enough of them for every fade to be over. */
+        bool settle()
+        {
+            auto any = false;
+
+            for (int i = 0; i < 8; ++i)
+                any = step();
+
+            return any;
+        }
+
+        /** The place in the track that the end of a block was read from. */
+        static double placeIn (const juce::AudioBuffer<float>& heard)
+        {
+            return heard.getSample (0, blockSize - 1) * seconds;
+        }
+
+        juce::AudioBuffer<float> preview;
+    };
+}
+
+TEST_CASE ("a preview plays another part of the track and leaves the deck alone", "[deck][preview]")
+{
+    RulerFixture f;
+    f.deck->play();
+    REQUIRE_FALSE (f.settle());
+    REQUIRE (f.deck->getPreviewSeconds() < 0.0);
+
+    f.deck->startPreview (30.0);
+    REQUIRE (f.settle());
+    REQUIRE (f.deck->isPreviewing());
+
+    // Eight blocks in, and eight more played by the deck underneath it.
+    REQUIRE_THAT (f.placeIn (f.preview), WithinAbs (30.0 + 8 * f.secondsPerBlock(), 0.01));
+    REQUIRE_THAT (f.placeIn (f.buffer), WithinAbs (16 * f.secondsPerBlock(), 0.01));
+    REQUIRE_THAT (f.deck->getPreviewSeconds(), WithinAbs (30.0 + 8 * f.secondsPerBlock(), 0.01));
+    REQUIRE (f.deck->isPlaying());
+
+    f.deck->stopPreview();
+    REQUIRE_FALSE (f.settle());
+    REQUIRE_FALSE (f.deck->isPreviewing());
+}
+
+TEST_CASE ("a stopped deck can be previewed, at its own tempo, and stays where it was", "[deck][preview]")
+{
+    RulerFixture f;
+    f.deck->setTempoRatio (1.5);
+    f.settle();
+
+    f.deck->startPreview (10.0);
+    REQUIRE (f.settle());
+    REQUIRE_THAT (f.placeIn (f.preview), WithinAbs (10.0 + 8 * 1.5 * f.secondsPerBlock(), 0.01));
+    REQUIRE (f.buffer.getMagnitude (0, blockSize) == 0.0f);
+    REQUIRE_THAT (f.deck->getPositionSeconds(), WithinAbs (0.0, 1.0e-9));
+}
+
+TEST_CASE ("with quantize on a preview is in step with the deck, and stays so", "[deck][preview]")
+{
+    RulerFixture f;
+    REQUIRE (f.deck->setBeatGrid (120.0, 0.0));
+    f.deck->play();
+
+    for (int i = 0; i < 37; ++i)
+        f.step();
+
+    /** How far apart the two heads are, in beats: a whole number in step. */
+    const auto beatsApart = [&f] { return (f.placeIn (f.preview) - f.placeIn (f.buffer)) / 0.5; };
+    const auto outOfStep = [&] { return std::abs (beatsApart() - std::round (beatsApart())); };
+
+    f.deck->startPreview (20.137);
+    f.settle();
+    REQUIRE (outOfStep() > 0.05);
+
+    f.deck->setQuantize (true);
+    f.deck->startPreview (20.137);
+    f.settle();
+    REQUIRE_THAT (outOfStep(), WithinAbs (0.0, 0.002));
+    REQUIRE_THAT (f.placeIn (f.preview), WithinAbs (20.137 + 8 * f.secondsPerBlock(), 0.3));
+
+    // A jump is a whole number of beats from there, forward or back, whether
+    // or not anything is being snapped.
+    f.deck->setQuantize (false);
+    const auto before = beatsApart();
+    f.deck->jumpPreview (4.0);
+    f.deck->jumpPreview (4.0);
+    f.settle();
+    REQUIRE_THAT (beatsApart() - before, WithinAbs (8.0, 0.002));
+
+    f.deck->jumpPreview (-16.0);
+    f.settle();
+    REQUIRE_THAT (beatsApart() - before, WithinAbs (-8.0, 0.002));
+}
+
+TEST_CASE ("a preview will not jump off either end of the track", "[deck][preview]")
+{
+    RulerFixture f;
+    REQUIRE (f.deck->setBeatGrid (120.0, 0.0));
+
+    f.deck->startPreview (1.0);
+    f.settle();
+    f.deck->jumpPreview (-32.0);
+    f.settle();
+    REQUIRE_THAT (f.placeIn (f.preview), WithinAbs (1.0 + 16 * f.secondsPerBlock(), 0.05));
+
+    f.deck->startPreview (39.0);
+    f.settle();
+    f.deck->jumpPreview (32.0);
+    REQUIRE (f.settle());
+    REQUIRE_THAT (f.placeIn (f.preview), WithinAbs (39.0 + 16 * f.secondsPerBlock(), 0.05));
+}
+
+TEST_CASE ("a preview ends with its track", "[deck][preview]")
+{
+    RulerFixture f;
+
+    SECTION ("by reaching the end")
+    {
+        f.deck->startPreview (39.95);
+
+        for (int i = 0; i < 40; ++i)
+            f.step();
+
+        REQUIRE_FALSE (f.deck->isPreviewing());
+        REQUIRE_FALSE (f.step());
+    }
+
+    SECTION ("when another is loaded")
+    {
+        f.deck->startPreview (20.0);
+        REQUIRE (f.settle());
+        REQUIRE (f.deck->loadFile (f.temporaryFile.getFile()));
+        REQUIRE_FALSE (f.deck->isPreviewing());
+        REQUIRE_FALSE (f.step());
+    }
+
+    SECTION ("when it is unloaded")
+    {
+        f.deck->startPreview (20.0);
+        REQUIRE (f.settle());
+        f.deck->unload();
+        REQUIRE_FALSE (f.step());
+
+        f.deck->startPreview (1.0);
+        REQUIRE_FALSE (f.deck->isPreviewing());
+    }
+}
+
+TEST_CASE ("a first preview is a phrase ahead, and the next is where the last one was", "[deck][preview]")
+{
+    RulerFixture f;
+    REQUIRE (f.deck->setBeatGrid (120.0, 0.0));
+
+    f.deck->togglePreview();
+    REQUIRE_THAT (f.deck->getPreviewSeconds(), WithinAbs (16.0, 0.001));
+    f.settle();
+    f.deck->togglePreview();
+    REQUIRE_FALSE (f.deck->isPreviewing());
+
+    f.deck->startPreview (25.0);
+    f.settle();
+    f.deck->stopPreview();
+    f.settle();
+    f.deck->togglePreview();
+    REQUIRE_THAT (f.deck->getPreviewSeconds(), WithinAbs (25.0, 0.001));
+
+    // With less than a phrase left, half way through what there is.
+    f.deck->unload();
+    REQUIRE (f.deck->loadFile (f.temporaryFile.getFile()));
+    f.deck->setBeatGrid (120.0, 0.0);
+    f.deck->seekToSeconds (30.0);
+    f.deck->play();
+    f.step();
+    f.deck->togglePreview();
+    REQUIRE_THAT (f.deck->getPreviewSeconds(), WithinAbs (35.0, 0.05));
+}
+
+TEST_CASE ("a preview starts, moves and stops without a click", "[deck][preview]")
+{
+    RulerFixture f;
+    f.step();
+
+    // On a ruler the only steps are the ones playback makes. One sample of
+    // fading over 5 ms moves at most this much.
+    const auto mostPerSample = 1.1f / static_cast<float> (0.005 * deviceSampleRate);
+    auto last = 0.0f, biggest = 0.0f;
+
+    const auto listen = [&] (int blocks)
+    {
+        for (int block = 0; block < blocks; ++block)
+        {
+            const auto any = f.step();
+
+            for (int i = 0; i < blockSize; ++i)
+            {
+                const auto sample = any ? f.preview.getSample (0, i) : 0.0f;
+                biggest = juce::jmax (biggest, std::abs (sample - last));
+                last = sample;
+            }
+        }
+    };
+
+    f.deck->startPreview (35.0);
+    listen (4);
+    f.deck->startPreview (5.0);
+    listen (4);
+    f.deck->jumpPreview (8.0);
+    listen (4);
+    f.deck->stopPreview();
+    listen (4);
+
+    REQUIRE (biggest < mostPerSample);
+    REQUIRE (last == 0.0f);
+}

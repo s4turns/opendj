@@ -49,6 +49,11 @@ enum class Action
     deckSwap,
     deckSlipToggle,     ///< the music keeps running under a scratch or a loop
 
+    // Hearing another part of the track in the headphones while it plays on.
+    deckPreviewToggle,
+    deckPreviewForward, ///< slot is an index into loopBeatsForSlot(), as for a beat jump
+    deckPreviewBack,
+
     // Continuous deck controls, value normalised 0 to 1 unless noted.
     deckTempo,          ///< 0 is the slowest end of the fader, 1 the fastest
     deckTrim,

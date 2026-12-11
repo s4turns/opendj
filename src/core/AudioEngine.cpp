@@ -884,6 +884,9 @@ void AudioEngine::prepareToPlay (double sampleRate, int blockSize)
     for (auto& buffer : deckBuffers)
         buffer.setSize (2, blockSize, false, true, true);
 
+    for (auto& buffer : previewBuffers)
+        buffer.setSize (2, blockSize, false, true, true);
+
     masterBuffer.setSize (2, blockSize, false, true, true);
     cueBuffer.setSize (2, blockSize, false, true, true);
     recordingBuffer.setSize (2, blockSize, false, true, true);
@@ -964,20 +967,26 @@ void AudioEngine::renderNextBlock (float* const* outputs, int numOutputChannels,
     // where assigning a buffer would copy and therefore allocate. Every deck
     // gets one: building this list by hand is how decks C and D came to render
     // into nothing at all.
-    std::array<juce::AudioBuffer<float>, numDecks> deckViews;
+    std::array<juce::AudioBuffer<float>, numDecks> deckViews, previewViews;
     std::array<juce::AudioBuffer<float>*, numDecks> deckPointers {};
+    std::array<const juce::AudioBuffer<float>*, numDecks> previewPointers {};
 
     for (size_t i = 0; i < (size_t) numDecks; ++i)
     {
         deckViews[i].setDataToReferTo (deckBuffers[i].getArrayOfWritePointers(), 2, numSamples);
         decks[i]->processBlock (deckViews[i]);
         deckPointers[i] = &deckViews[i];
+
+        previewViews[i].setDataToReferTo (previewBuffers[i].getArrayOfWritePointers(), 2, numSamples);
+
+        if (decks[i]->renderPreview (previewViews[i]))
+            previewPointers[i] = &previewViews[i];
     }
 
     juce::AudioBuffer<float> masterView (masterBuffer.getArrayOfWritePointers(), 2, numSamples);
     juce::AudioBuffer<float> cueView (cueBuffer.getArrayOfWritePointers(), 2, numSamples);
 
-    mixer.processBlock (deckPointers, masterView, cueView);
+    mixer.processBlock (deckPointers, previewPointers, masterView, cueView);
 
     // After the mixer and so after the crossfader, which is what a sampler is:
     // a sound laid over the mix rather than one of the things being mixed.

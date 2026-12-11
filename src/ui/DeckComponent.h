@@ -169,6 +169,9 @@ private:
     MomentaryButton censorButton { "Censor" };
     juce::TextButton echoOutButton { "Echo out" };
 
+    /** The track somewhere else, in the headphones only. */
+    juce::TextButton previewButton { "Preview" };
+
     // The key the deck is in, with a semitone either way. Clicking the key
     // offers a match to another deck.
     juce::Label keyLabel;

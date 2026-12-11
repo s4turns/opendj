@@ -20,6 +20,7 @@ namespace
     const juce::Colour beatColour       { 0x40ffffff };
     const juce::Colour barColour        { 0x90ffffff };
     const juce::Colour loopColour       { 0xff4ad991 };
+    const juce::Colour previewColour    { 0xffc77dff };
 
     /** The colour of one column of waveform: how much of it is bass, how much
         is midrange and how much is treble, as red, green and blue.
@@ -93,6 +94,15 @@ void WaveformComponent::setCuePoint (double seconds)
         return;
 
     cueSeconds = seconds;
+    repaint();
+}
+
+void WaveformComponent::setPreviewPosition (double seconds)
+{
+    if (juce::approximatelyEqual (seconds, previewSeconds))
+        return;
+
+    previewSeconds = seconds;
     repaint();
 }
 
@@ -218,6 +228,16 @@ void WaveformComponent::paintOverview (juce::Graphics& g)
 
         g.setColour (juce::Colours::white);
         g.fillRect (playedX - 0.5f, 0.0f, 1.0f, height);
+
+        if (previewSeconds >= 0.0)
+        {
+            const auto x = static_cast<float> (previewSeconds / trackLengthSeconds) * width;
+
+            g.setColour (juce::Colours::black.withAlpha (0.7f));
+            g.fillRect (x - 2.0f, 0.0f, 4.0f, height);
+            g.setColour (previewColour);
+            g.fillRect (x - 1.0f, 0.0f, 2.0f, height);
+        }
     }
 }
 
@@ -346,6 +366,12 @@ void WaveformComponent::paintScrolling (juce::Graphics& g)
         }
     }
 
+    if (previewSeconds >= startSeconds && previewSeconds >= 0.0 && previewSeconds <= startSeconds + spanSeconds)
+    {
+        g.setColour (previewColour);
+        g.fillRect (static_cast<float> ((previewSeconds - startSeconds) / secondsPerPixel) - 1.0f, 0.0f, 2.0f, height);
+    }
+
     // The playhead is fixed in the middle; the track moves past it.
     g.setColour (juce::Colours::white);
     g.fillRect (width * 0.5f - 1.0f, 0.0f, 2.0f, height);
@@ -382,13 +408,17 @@ void WaveformComponent::mouseDrag (const juce::MouseEvent& e)
 
 void WaveformComponent::seekFromMouse (const juce::MouseEvent& e)
 {
-    if (onSeek == nullptr || trackLengthSeconds <= 0.0 || mode != Mode::overview)
+    // A preview is for while the deck is on air, so a click meant for one must
+    // never fall through to a seek.
+    const auto& wanted = e.mods.isPopupMenu() ? onPreview : onSeek;
+
+    if (wanted == nullptr || trackLengthSeconds <= 0.0 || mode != Mode::overview)
         return;
 
     const auto proportion = juce::jlimit (0.0, 1.0,
                                           static_cast<double> (e.position.x)
                                               / juce::jmax (1.0, static_cast<double> (getWidth())));
-    onSeek (proportion * trackLengthSeconds);
+    wanted (proportion * trackLengthSeconds);
 }
 
 } // namespace opendj

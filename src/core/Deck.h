@@ -392,6 +392,42 @@ public:
     bool isCensorHeld() const noexcept { return censorHeld.load (std::memory_order_relaxed); }
 
     //==========================================================================
+    // Preview
+    //==========================================================================
+
+    /** Plays another part of the track in the headphones, with the deck itself
+        carrying on as it was: a second playhead that only the cue bus hears. It
+        runs at the deck's tempo, forwards, through loops and past hot cues as
+        though they were not there. Key lock and the stems are the deck's alone,
+        so the preview moves in pitch with the fader and is always the full mix.
+
+        With quantize on it starts on the beat, and against a playing deck in
+        step with it, so it can be listened to over whatever the deck is synced
+        to. Ends by itself at the end of the track or when another is loaded.
+        Callable from any thread. */
+    void startPreview (double seconds);
+
+    /** The same from wherever this track was last previewed, or far enough ahead
+        of the playhead to be worth hearing if it has not been. */
+    void startPreview();
+
+    void stopPreview();
+    void togglePreview();
+
+    /** Moves a running preview by a number of beats, forward for positive. It
+        keeps its place in the beat. Half a second stands in for a beat on a
+        track with no grid. */
+    void jumpPreview (double beats);
+
+    bool isPreviewing() const noexcept { return previewWanted.load (std::memory_order_acquire); }
+
+    /** Where the preview is, or a negative number when there is none. */
+    double getPreviewSeconds() const noexcept { return isPreviewing() ? previewSeconds.load (std::memory_order_relaxed) : -1.0; }
+
+    /** How far ahead of the playhead a first preview of a track starts. */
+    static constexpr double previewAheadBeats = 32.0;
+
+    //==========================================================================
     // Jog wheel
     //==========================================================================
 
@@ -436,6 +472,10 @@ public:
 
     /** Renders this deck into a stereo buffer, replacing its contents. */
     void processBlock (juce::AudioBuffer<float>& destination);
+
+    /** Renders the preview, replacing the buffer's contents, and returns whether
+        there is one. Call after processBlock, for the same block. */
+    bool renderPreview (juce::AudioBuffer<float>& destination);
 
 private:
     /** One decoded file. Immutable once published. */
@@ -633,6 +673,20 @@ private:
     void feedStretcher (const Track& track, double fileToDevice,
                         const SeparatedTrack* separation, const float* stemGainTargets,
                         float stemPathTarget);
+
+    // The preview. What is wanted crosses to the audio thread as atomics; a
+    // negative seek means none. The beat length is what a seek is lined up by,
+    // or 0 for not at all, and is written before the seek it belongs to.
+    std::atomic<bool> previewWanted { false };
+    std::atomic<double> previewSeekSeconds { -1.0 };
+    std::atomic<double> previewAlignSeconds { 0.0 };
+    std::atomic<double> previewJumpSeconds { 0.0 };
+    std::atomic<double> previewSeconds { -1.0 };
+    std::atomic<double> lastPreviewSeconds { -1.0 };    // where the last one on this track began
+    const Track* previewTrack = nullptr;                // audio thread, only ever compared
+    double previewPosition = 0.0;                       // audio thread, in file samples
+    juce::SmoothedValue<float> previewGain { 0.0f };    // audio thread
+    double blockStartPosition = 0.0;                    // audio thread: the head as this block began
 
     double readPosition = 0.0;                          // audio thread, in file samples
     double deviceSampleRate = 44100.0;

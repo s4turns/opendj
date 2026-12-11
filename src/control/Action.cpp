@@ -17,7 +17,7 @@ namespace
 
     // One table, read in both directions, so a name can never disagree with
     // itself between the parser and the writer.
-    constexpr std::array<Entry, 88> actionNames
+    constexpr std::array<Entry, 91> actionNames
     {{
         { Action::deckPlayToggle,   "deck.play_toggle" },
         { Action::deckPlay,         "deck.play" },
@@ -37,6 +37,9 @@ namespace
         { Action::deckCensor,       "deck.censor" },
         { Action::deckSelect,       "deck.select" },
         { Action::deckSwap,         "deck.swap" },
+        { Action::deckPreviewToggle, "deck.preview_toggle" },
+        { Action::deckPreviewForward, "deck.preview_forward" },
+        { Action::deckPreviewBack,  "deck.preview_back" },
         { Action::deckTempo,        "deck.tempo" },
         { Action::deckTrim,         "deck.trim" },
         { Action::deckSeek,         "deck.seek" },
@@ -189,6 +192,8 @@ bool actionTakesSlot (Action action)
         case Action::loopRoll:
         case Action::beatJumpForward:
         case Action::beatJumpBack:
+        case Action::deckPreviewForward:
+        case Action::deckPreviewBack:
         case Action::channelEq:
         case Action::channelFxSelect:
         case Action::channelCrossfaderAssign:

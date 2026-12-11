@@ -123,6 +123,9 @@ DeckComponent::DeckComponent (AudioEngine& engineToUse, int deckIndex, const juc
     };
     addAndMakeVisible (echoOutButton);
 
+    previewButton.onClick = [this] { deck.togglePreview(); refresh(); };
+    addAndMakeVisible (previewButton);
+
     keyLabel.setJustificationType (juce::Justification::centred);
     keyLabel.setFont (juce::FontOptions (13.0f, juce::Font::bold));
     keyLabel.setColour (juce::Label::textColourId, juce::Colours::lightgrey);
@@ -365,6 +368,7 @@ DeckComponent::DeckComponent (AudioEngine& engineToUse, int deckIndex, const juc
     addAndMakeVisible (scrollingWave);
 
     overviewWave.onSeek = [this] (double seconds) { deck.seekToSeconds (seconds); refresh(); };
+    overviewWave.onPreview = [this] (double seconds) { deck.startPreview (seconds); refresh(); };
     addAndMakeVisible (overviewWave);
 
     refresh();
@@ -586,6 +590,9 @@ void DeckComponent::refresh()
     scrollingWave.setCuePoint (deck.getCueSeconds());
     overviewWave.setCuePoint (deck.getCueSeconds());
 
+    scrollingWave.setPreviewPosition (deck.getPreviewSeconds());
+    overviewWave.setPreviewPosition (deck.getPreviewSeconds());
+
     const auto title = loading ? juce::String ("analysing...")
                                : (deck.isLoaded() ? deck.getTrackTitle() : juce::String ("empty"));
 
@@ -631,6 +638,13 @@ void DeckComponent::refresh()
     lit (backspinButton, deck.isSpinningDown(), cueColour.darker (0.2f));
     lit (reverseButton, deck.isReverseEnabled(), cueColour.darker (0.2f));
     lit (censorButton, deck.isCensorHeld(), cueColour.darker (0.2f));
+    lit (previewButton, deck.isPreviewing(), juce::Colour (0xff7b3fb0));
+    previewButton.setEnabled (deck.isLoaded());
+    previewButton.setTooltip (engine.hasCueOutput()
+        ? "Preview: hear another part of this track in the headphones while it plays on. "
+          "Right-click the overview waveform to choose where"
+        : "Preview plays in the headphones, and there is no headphone output: choose one in Audio setup");
+
     lit (echoOutButton, engine.getMixer().isChannelEchoOut (index), accentColour.darker (0.4f));
 
     // The stem controls follow the engine: dead until a separation exists, and
@@ -935,7 +949,7 @@ void DeckComponent::resized()
                                             .getUnion (hotCueButtons.back().getBounds()));
     }
 
-    // The performance effects, shared out evenly.
+    // The performance effects.
     area.removeFromTop (4);
     {
         auto effectRow = area.removeFromTop (24);
@@ -949,11 +963,21 @@ void DeckComponent::resized()
 
         const auto buttons = { static_cast<juce::Button*> (&brakeButton), static_cast<juce::Button*> (&backspinButton),
                                static_cast<juce::Button*> (&reverseButton), static_cast<juce::Button*> (&censorButton),
-                               static_cast<juce::Button*> (&echoOutButton) };
-        const auto width = effectRow.getWidth() / (int) buttons.size();
+                               static_cast<juce::Button*> (&echoOutButton), static_cast<juce::Button*> (&previewButton) };
+
+        // By the length of the label: shared out evenly, the longest would be
+        // squeezed until it could not be read while the shortest had room over.
+        const auto share = [] (const juce::Button* button) { return button->getButtonText().length() + 4; };
+        auto sharesLeft = 0;
+
+        for (const auto* button : buttons)
+            sharesLeft += share (button);
 
         for (auto* button : buttons)
-            button->setBounds (effectRow.removeFromLeft (width).reduced (1));
+        {
+            button->setBounds (effectRow.removeFromLeft (effectRow.getWidth() * share (button) / sharesLeft).reduced (1));
+            sharesLeft -= share (button);
+        }
     }
 
     // Then the stems: the button that asks for a separation, a knob per part, the

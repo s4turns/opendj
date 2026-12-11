@@ -527,6 +527,11 @@ void Deck::publish (std::unique_ptr<Track> newTrack)
     loopEndSeconds.store (-1.0, std::memory_order_relaxed);
     loopBeats.store (0.0, std::memory_order_relaxed);
 
+    previewWanted.store (false, std::memory_order_release);
+    previewSeekSeconds.store (-1.0, std::memory_order_relaxed);
+    previewJumpSeconds.store (0.0, std::memory_order_relaxed);
+    lastPreviewSeconds.store (-1.0, std::memory_order_relaxed);
+
     // A new track plays at its own speed. The tempo belonged to the last one:
     // a deck matched to another and then loaded with something else kept the
     // stretch, and the new track came up fast or slow until somebody noticed.
@@ -1256,6 +1261,8 @@ void Deck::prepare (double sampleRate, int)
     deviceSampleRate = sampleRate > 0.0 ? sampleRate : 44100.0;
     transportGain.reset (deviceSampleRate, gainRampSeconds);
     transportGain.setCurrentAndTargetValue (0.0f);
+    previewGain.reset (deviceSampleRate, gainRampSeconds);
+    previewGain.setCurrentAndTargetValue (0.0f);
     autoGainRamp.reset (deviceSampleRate, 0.02);
     autoGainRamp.setCurrentAndTargetValue (getAutoGain());
 
@@ -1285,6 +1292,7 @@ void Deck::prepare (double sampleRate, int)
 void Deck::releaseResources()
 {
     transportGain.setCurrentAndTargetValue (0.0f);
+    previewGain.setCurrentAndTargetValue (0.0f);
     stretchPrimed = false;
     silenceStemEffect();
 }
@@ -1532,6 +1540,7 @@ void Deck::processBlock (juce::AudioBuffer<float>& destination)
 
     auto position = readPosition;
     auto peak = 0.0f;
+    blockStartPosition = readPosition;
 
     // Whether this is the last block before a censor, a reverse or a backspin
     // lands back on the timeline. Landing is a jump to another part of the track,
@@ -1712,6 +1721,165 @@ void Deck::processBlock (juce::AudioBuffer<float>& destination)
     positionSeconds.store (position / track->sampleRate, std::memory_order_relaxed);
     peakLevel.store (juce::jmax (peak, peakLevel.load (std::memory_order_relaxed)),
                      std::memory_order_relaxed);
+}
+
+//==============================================================================
+// Preview
+//==============================================================================
+
+void Deck::startPreview (double seconds)
+{
+    if (! isLoaded())
+        return;
+
+    const auto analysis = getAnalysis();
+    const auto align = isQuantizeEnabled() && analysis != nullptr && analysis->hasTempo();
+
+    // On a playing deck the lining up is done as the seek is taken, against
+    // where the playhead is at that moment rather than where it was when the
+    // button went down.
+    if (align && ! isPlaying())
+        seconds = quantized (seconds);
+
+    seconds = juce::jlimit (0.0, juce::jmax (0.0, getLengthSeconds()), seconds);
+
+    lastPreviewSeconds.store (seconds, std::memory_order_relaxed);
+    previewJumpSeconds.store (0.0, std::memory_order_relaxed);
+    previewAlignSeconds.store (align ? analysis->secondsPerBeat() : 0.0, std::memory_order_relaxed);
+    previewSeconds.store (seconds, std::memory_order_relaxed);
+    previewSeekSeconds.store (seconds, std::memory_order_release);
+    previewWanted.store (true, std::memory_order_release);
+}
+
+void Deck::startPreview()
+{
+    if (const auto last = lastPreviewSeconds.load (std::memory_order_relaxed); last >= 0.0)
+    {
+        startPreview (last);
+        return;
+    }
+
+    const auto analysis = getAnalysis();
+    const auto beat = analysis != nullptr && analysis->hasTempo() ? analysis->secondsPerBeat() : 0.5;
+    const auto length = getLengthSeconds();
+    const auto position = getPositionSeconds();
+    const auto ahead = position + previewAheadBeats * beat;
+
+    // With less than that left there is still something to hear, half way
+    // through what there is.
+    startPreview (ahead < length ? ahead : (position + length) * 0.5);
+}
+
+void Deck::stopPreview()
+{
+    previewWanted.store (false, std::memory_order_release);
+}
+
+void Deck::togglePreview()
+{
+    if (isPreviewing())
+        stopPreview();
+    else
+        startPreview();
+}
+
+void Deck::jumpPreview (double beats)
+{
+    if (! isPreviewing())
+        return;
+
+    const auto analysis = getAnalysis();
+    const auto seconds = beats * (analysis != nullptr && analysis->hasTempo() ? analysis->secondsPerBeat() : 0.5);
+
+    // Added up, so that two quick presses go twice as far.
+    auto current = previewJumpSeconds.load (std::memory_order_relaxed);
+
+    while (! previewJumpSeconds.compare_exchange_weak (current, current + seconds, std::memory_order_relaxed))
+        ;
+}
+
+bool Deck::renderPreview (juce::AudioBuffer<float>& destination)
+{
+    auto* track = activeTrack.load (std::memory_order_acquire);
+    const auto wanted = previewWanted.load (std::memory_order_acquire);
+
+    // The place belonged to the old track, and what is left of the fade would
+    // be a scrap of the new one.
+    if (track != previewTrack)
+    {
+        previewTrack = track;
+        previewGain.setCurrentAndTargetValue (0.0f);
+    }
+
+    const auto silent = previewGain.getCurrentValue() <= 0.0f;
+
+    if (track == nullptr || (! wanted && silent))
+        return false;
+
+    const auto numSamples = static_cast<juce::int64> (track->audio.getNumSamples());
+    const auto lengthInSamples = static_cast<double> (numSamples);
+
+    // A move waits for the fade down, then the new place fades up. Both are
+    // short enough to be heard as a cut without a click in it.
+    auto seek = previewSeekSeconds.load (std::memory_order_acquire);
+
+    if (wanted && silent)
+    {
+        if (seek >= 0.0)
+        {
+            previewPosition = seek * track->sampleRate;
+
+            if (const auto beat = previewAlignSeconds.load (std::memory_order_relaxed) * track->sampleRate;
+                beat > 0.0 && isPlaying())
+            {
+                previewPosition = blockStartPosition
+                                + std::round ((previewPosition - blockStartPosition) / beat) * beat;
+
+                if (previewPosition < 0.0)
+                    previewPosition += beat;
+                else if (previewPosition >= lengthInSamples)
+                    previewPosition -= beat;
+            }
+
+            // Unless another came in meanwhile, which is for next time round.
+            previewSeekSeconds.compare_exchange_strong (seek, -1.0, std::memory_order_relaxed);
+        }
+
+        // A jump past either end is refused rather than cut short, which would
+        // lose its place in the beat.
+        if (const auto jump = previewJumpSeconds.exchange (0.0, std::memory_order_relaxed) * track->sampleRate;
+            previewPosition + jump >= 0.0 && previewPosition + jump < lengthInSamples)
+            previewPosition += jump;
+    }
+
+    const auto moving = previewSeekSeconds.load (std::memory_order_relaxed) >= 0.0
+                     || std::abs (previewJumpSeconds.load (std::memory_order_relaxed)) > 0.0;
+
+    previewGain.setTargetValue (wanted && ! moving ? trimGain.load (std::memory_order_relaxed) * getAutoGain() : 0.0f);
+
+    const auto rate = track->sampleRate / deviceSampleRate * tempoRatio.load (std::memory_order_relaxed);
+    const float* source[2] = { track->audio.getReadPointer (0), track->audio.getReadPointer (1) };
+    const auto outChannels = juce::jmin (2, destination.getNumChannels());
+
+    destination.clear();
+
+    for (int i = 0; i < destination.getNumSamples(); ++i)
+    {
+        const auto gain = previewGain.getNextValue();
+
+        for (int ch = 0; ch < outChannels; ++ch)
+            destination.setSample (ch, i, interpolate (source[ch], numSamples, previewPosition) * gain);
+
+        previewPosition += rate;
+    }
+
+    if (previewPosition >= lengthInSamples)
+        previewWanted.store (false, std::memory_order_release);
+
+    if (! moving)
+        previewSeconds.store (previewPosition / track->sampleRate, std::memory_order_relaxed);
+
+    return true;
 }
 
 //==============================================================================
