@@ -609,6 +609,9 @@ private:
     bool recordFollowed = false;    // it moved the track
     bool recordSteady = false;      // and was playing by itself, with a signal
     bool recordLost = false;        // its signal went while it was playing
+    bool recordHandled = false;     // a hand has it: started, stopped or scratched, not just nudged
+    double recordStretchRate = 0.0; // the record's rate as the stretcher is given it
+    double recordStretchLag = 0.0;  // how far the record is ahead of what the stretcher was fed, in samples
     std::atomic<double> tempoRatio { 1.0 };
     std::atomic<double> rateTrim { 1.0 };
     std::atomic<double> cuePointSeconds { 0.0 };

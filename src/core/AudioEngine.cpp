@@ -1350,12 +1350,16 @@ void AudioEngine::updateLink()
         const auto deckMoved = leader != linkLeader || std::abs (deckTempo - linkDeckTempo) > sameTempo;
         const auto sessionMoved = linkSessionTempo > 0.0 && std::abs (session - linkSessionTempo) > sameTempo;
 
+        // A record cannot be moved from here, so a deck on one leads and is
+        // never pulled. Pulling the others instead would take them away from it.
+        const auto leaderOnRecord = decks[(size_t) leader]->isRecordControlled();
+
         if (firstToPlay && peers > 0)
         {
             // Others are already playing, and this is the one that joins in.
             syncDeckToLink (leader, mostLinkStretch);
         }
-        else if (sessionMoved && peers > 0)
+        else if (sessionMoved && peers > 0 && ! leaderOnRecord)
         {
             // Every deck by as much as the one leading, or they would come
             // apart from each other.
@@ -1389,7 +1393,7 @@ void AudioEngine::updateLink()
                     deck.startOver.store (true, std::memory_order_relaxed);
             }
         }
-        else if (agreed)
+        else if (agreed && ! leaderOnRecord)
         {
             trim = 1.0 - juce::jlimit (-mostLinkPull, mostLinkPull, LinkSession::wrapped (ahead, 1.0) * linkPull);
         }

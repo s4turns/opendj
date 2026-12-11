@@ -12,6 +12,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstring>
+#include <functional>
 #include <memory>
 #include <thread>
 #include <vector>
@@ -3791,3 +3792,87 @@ TEST_CASE ("turning record control off leaves the deck at the record's tempo", "
     fixture.deck->setTempoRatio (1.0);
     CHECK_THAT (fixture.deck->getTempoRatio(), WithinAbs (1.0, 1.0e-9));
 }
+
+TEST_CASE ("key lock on a record near its own speed has no seams", "[deck][timecode][keylock]")
+{
+    RecordFixture fixture;
+    fixture.deck->setKeyLock (true);
+
+    // A record is never exactly at its speed: it wanders either side of it,
+    // block by block. A stretcher told the same goes wrong in pitch.
+    std::vector<float> heard;
+
+    for (int block = 0; block < 300; ++block)
+    {
+        const auto motion = recordAt (block % 3 == 0 ? 1.0 : 1.0 + 1.0e-4 * std::sin (block * 2.3), true);
+        fixture.deck->processBlock (fixture.buffer, &motion);
+
+        if (block >= 60)
+            heard.insert (heard.end(), fixture.buffer.getReadPointer (0), fixture.buffer.getReadPointer (0) + blockSize);
+    }
+
+    // A 440 Hz tone at half scale moves at most 0.029 from one sample to the
+    // next. The stretcher starting over is a jump well past that.
+    auto largest = 0.0f;
+
+    for (size_t i = 1; i < heard.size(); ++i)
+        largest = juce::jmax (largest, std::abs (heard[i] - heard[i - 1]));
+
+    CHECK (largest < 0.04f);
+    CHECK_THAT (measureFrequency (heard, deviceSampleRate), WithinAbs (440.0, 3.0));
+}
+
+TEST_CASE ("a nudge to a record in a loop stays in the loop", "[deck][timecode]")
+{
+    RecordFixture fixture;
+    fixture.deck->seekToSeconds (1.0);
+    fixture.run (1);
+    fixture.follow (recordAt (1.0, true), 5);
+    fixture.deck->setLoopIn();
+    fixture.follow (recordAt (1.0, true), 20);
+    fixture.deck->setLoopOut();
+    REQUIRE (fixture.deck->isLoopEnabled());
+
+    const auto start = fixture.deck->getLoopStartSeconds();
+    const auto end = fixture.deck->getLoopEndSeconds();
+
+    for (int block = 0; block < 120; ++block)
+    {
+        fixture.follow (recordAt (block < 40 ? 1.15 : 1.0, block >= 100), 1);
+        REQUIRE (fixture.deck->getPositionSeconds() >= start - 1.0e-6);
+        REQUIRE (fixture.deck->getPositionSeconds() <= end + 1.0e-6);
+    }
+}
+
+TEST_CASE ("a nudge to a record with slip on is kept", "[deck][timecode]")
+{
+    RecordFixture fixture;
+    fixture.deck->setSlipEnabled (true);
+    fixture.follow (recordAt (1.0, true), 20);
+
+    // Pushed along for a moment, then left to settle and play on.
+    auto expected = fixture.deck->getPositionSeconds();
+    fixture.follow (recordAt (1.15, false), 15);
+    fixture.follow (recordAt (1.0, false), 45);
+    fixture.follow (recordAt (1.0, true), 10);
+    expected += (15 * 1.15 + 55) * fixture.secondsPerBlock();
+
+    CHECK_THAT (fixture.deck->getPositionSeconds(), WithinAbs (expected, 1.0e-6));
+}
+
+TEST_CASE ("a record started by hand plays as soon as it is up to speed", "[deck][timecode]")
+{
+    RecordFixture fixture;
+    fixture.deck->setKeyLock (true);
+
+    // From still to its speed over a few blocks, as a turntable starts.
+    for (int block = 1; block <= 10; ++block)
+        fixture.follow (recordAt (block / 10.0, false), 1);
+
+    CHECK (fixture.deck->isPlaying());
+    fixture.follow (recordAt (1.0, true), 40);
+
+    const auto tone = fixture.captureFollowing (recordAt (1.0, true), 100);
+    CHECK_THAT (measureFrequency (tone, deviceSampleRate), WithinAbs (440.0, 3.0));
+}
+

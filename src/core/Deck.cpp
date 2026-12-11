@@ -1361,13 +1361,27 @@ void Deck::processBlock (juce::AudioBuffer<float>& destination, const PlatterMot
             playing.store (false, std::memory_order_relaxed);   // it came to rest
 
         recordFollowed = following;
+
+        // Handled, from the moment the record goes slower than half its speed,
+        // faster than twice it, or backwards, until it is left to play again.
+        // A nudge to bring it into time stays within that, so it is the music
+        // playing, slightly faster, and not a scratch.
+        if (! following)
+            recordHandled = false;
+        else if (std::min (platter->startSpeed, platter->endSpeed) < 0.5 || std::max (platter->startSpeed, platter->endSpeed) > 2.0)
+            recordHandled = true;
+        else if (platter->steady)
+            recordHandled = false;
     }
 
-    // A record being handled rather than left to play is a hand on the platter,
-    // with everything that means for loops, slip, key lock and the end of the
-    // track. The jog wheel has no say while the record has the deck.
-    const auto scratching = platter != nullptr ? following && ! platter->steady
+    // A record being handled is a hand on the platter, with everything that
+    // means for slip and the end of the track. The jog wheel has no say while
+    // the record has the deck.
+    const auto scratching = platter != nullptr ? following && recordHandled
                                                : jogTouched.load (std::memory_order_relaxed);
+
+    // A record at rest, fading out where it stopped.
+    const auto recordStill = platter != nullptr && ! following && ! playing.load (std::memory_order_relaxed);
 
     // A hand on the platter is as good as pressing play: you can scratch a
     // stopped deck, and you expect to hear it.
@@ -1579,19 +1593,51 @@ void Deck::processBlock (juce::AudioBuffer<float>& destination, const PlatterMot
     // the pitch on top of the shift, just as the fader always does.
     const auto keyLocked = keyLock.load (std::memory_order_relaxed);
     const auto shift = keyShift.load (std::memory_order_relaxed);
+    //
+    // A record is never at exactly its own speed, so with one it is not bypassed
+    // for being close: that would come and go many times a minute. It is only
+    // there while the record is left to play.
+    const auto recordLeftToPlay = following ? platter->steady : ! recordStill;
     const auto stretching = ! scratching
                          && ! reversed
                          && ! spinning
+                         && recordLeftToPlay
                          && stretcher != nullptr
                          && outChannels == 2
-                         && (shift != 0 || (keyLocked && std::abs (blockRate - fileToDevice) > 1.0e-6));
+                         && (shift != 0 || (keyLocked && (following || std::abs (blockRate - fileToDevice) > 1.0e-6)));
 
     startStemEffect (separation, stretching);
 
     if (stretching)
     {
-        const auto pitchScale = std::pow (2.0, shift / 12.0) * (keyLocked ? 1.0 : blockRate / fileToDevice);
-        renderStretched (*track, destination, blockRate, fileToDevice, pitchScale, separation, stemGainTarget, stemPathTarget);
+        auto stretchRate = blockRate;
+
+        if (following)
+        {
+            // A record wanders either side of its speed from block to block,
+            // and a stretcher told to go one side of its own speed and then the
+            // other, block after block, gets the pitch wrong. So it is given a
+            // rate that holds, changed only when the record has really changed
+            // speed, or when what is heard has fallen half a millisecond behind
+            // the record or got as far ahead. Closing that over a second is too
+            // slow a change to hear.
+            if (! stretchPrimed)
+            {
+                recordStretchRate = blockRate;
+                recordStretchLag = 0.0;
+            }
+
+            const auto wanted = blockRate + recordStretchLag / deviceSampleRate;
+
+            if (std::abs (wanted - recordStretchRate) > 0.0005 * fileToDevice)
+                recordStretchRate = wanted;
+
+            stretchRate = recordStretchRate;
+            recordStretchLag += (blockRate - stretchRate) * blockSize;
+        }
+
+        const auto pitchScale = std::pow (2.0, shift / 12.0) * (keyLocked ? 1.0 : stretchRate / fileToDevice);
+        renderStretched (*track, destination, stretchRate, fileToDevice, pitchScale, separation, stemGainTarget, stemPathTarget);
     }
     else
     {
@@ -1683,8 +1729,10 @@ void Deck::processBlock (juce::AudioBuffer<float>& destination, const PlatterMot
         position += rate;
 
         // A hand on the platter beats a loop: direct manipulation should never
-        // be fenced in by something set earlier.
-        if (! scratching)
+        // be fenced in by something set earlier. A record going forwards is
+        // held in it all the same, as a record starting up would otherwise run
+        // out past the end and jump back once it had reached speed.
+        if (! scratching || (platter != nullptr && rate >= 0.0))
             wrapIntoLoop (position, rate, *track);
 
         if (spinning && spinSamplesLeft > 0)

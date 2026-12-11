@@ -96,9 +96,21 @@ PlatterMotion TimecodeInput::process (const float* const* inputs, int numInputs,
 {
     switch (calibrationAsked.exchange (Asked::nothing, std::memory_order_acquire))
     {
-        case Asked::start:   calibration.start (preparedSampleRate, rpm.load (std::memory_order_relaxed)); break;
-        case Asked::cancel:  calibration.cancel(); break;
-        case Asked::nothing: break;
+        // The outcome is written again here, after whatever the last block
+        // published, so a calibration that finished just as this one was asked
+        // for cannot leave its answer showing.
+        case Asked::start:
+            calibration.start (preparedSampleRate, rpm.load (std::memory_order_relaxed));
+            calibrationOutcome.store (TimecodeCalibration::Outcome::listening, std::memory_order_release);
+            break;
+
+        case Asked::cancel:
+            calibration.cancel();
+            calibrationOutcome.store (TimecodeCalibration::Outcome::idle, std::memory_order_release);
+            break;
+
+        case Asked::nothing:
+            break;
     }
 
     const auto calibrating = calibration.isListening();
