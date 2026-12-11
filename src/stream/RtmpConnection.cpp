@@ -67,13 +67,15 @@ namespace
     /** Probe the installed ffmpeg rather than assuming which encoders and
         filters it was built with. Homebrew's minimal build has libx264 but
         omits drawtext, so a title must be optional even with H.264 available. */
-    bool ffmpegHasFeature (const juce::String& executable, const juce::String& listOption,
+    bool ffmpegHasFeature (const juce::String& executable, const juce::StringArray& listOptions,
                            const juce::String& feature)
     {
         juce::ChildProcess probe;
 
-        if (! probe.start (juce::StringArray { executable, "-hide_banner", listOption },
-                           juce::ChildProcess::wantStdOut))
+        juce::StringArray command { executable, "-hide_banner" };
+        command.addArray (listOptions);
+
+        if (! probe.start (command, juce::ChildProcess::wantStdOut))
             return false;
 
         const auto output = probe.readAllProcessOutput();
@@ -152,7 +154,8 @@ juce::String RtmpSettings::validate() const
 //==============================================================================
 
 juce::StringArray buildFfmpegArguments (const RtmpSettings& settings, double sampleRate,
-                                        const juce::String& videoSource, bool drawTitle)
+                                        const juce::String& videoSource, bool drawTitle,
+                                        bool setInputQueues)
 {
     juce::StringArray args;
 
@@ -194,7 +197,12 @@ juce::StringArray buildFfmpegArguments (const RtmpSettings& settings, double sam
         // The same generous queue as the audio input, for the same reason
         // given below it: two pipe inputs each block their reader thread,
         // and a queue that fills makes one input stall the other.
-        args.add ("-thread_queue_size"); args.add ("64");
+        if (setInputQueues)
+        {
+            args.add ("-thread_queue_size");
+            args.add ("64");
+        }
+
         args.add ("-f"); args.add ("rawvideo");
         args.add ("-pixel_format"); args.add ("rgb24");
         args.add ("-video_size");
@@ -255,7 +263,14 @@ juce::StringArray buildFfmpegArguments (const RtmpSettings& settings, double sam
     // ffmpeg's own stdin reads were the slow end, not this process's writes.
     // A much larger queue here decouples the two, the standard fix for
     // exactly this pairing of a fast audio input and a slow video one.
-    args.add ("-thread_queue_size"); args.add ("4096");
+    //
+    // Only until ffmpeg 9, which has no such option for an input and refuses
+    // to start when it is given one.
+    if (setInputQueues)
+    {
+        args.add ("-thread_queue_size");
+        args.add ("4096");
+    }
 
     // No probing. By default ffmpeg reads up to five seconds of an input
     // before it opens its outputs, and it prints `Output #0`, the line
@@ -1230,7 +1245,7 @@ juce::String RtmpConnection::findFfmpeg (juce::String& diagnostic)
         versionCheck.waitForProcessToFinish (5000);
         sawAny = true;
 
-        if (ffmpegHasFeature (candidate, "-encoders", "libx264"))
+        if (ffmpegHasFeature (candidate, { "-encoders" }, "libx264"))
             return candidate;
     }
 
@@ -1271,8 +1286,12 @@ bool RtmpConnection::launch (const RtmpSettings& settings, double sampleRate, ju
         return false;
     }
 
-    const auto drawTitle = ! settings.liveVideo && ffmpegHasFeature (ffmpegPath, "-filters", " drawtext ");
-    const auto args = buildFfmpegArguments (settings, sampleRate, videoSource, drawTitle);
+    const auto drawTitle = ! settings.liveVideo && ffmpegHasFeature (ffmpegPath, { "-filters" }, " drawtext ");
+
+    // ffmpeg 9 still lists an option by this name, but for an output, so it
+    // takes the description to tell the two apart.
+    const auto setInputQueues = ffmpegHasFeature (ffmpegPath, { "-h", "long" }, "queued packets from the demuxer");
+    const auto args = buildFfmpegArguments (settings, sampleRate, videoSource, drawTitle, setInputQueues);
 
     if (! process->start (ffmpegPath, args, settings.liveVideo, error))
     {
