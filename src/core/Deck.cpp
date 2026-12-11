@@ -946,6 +946,9 @@ double Deck::quantized (double seconds) const
 
 void Deck::setTempoRatio (double ratio)
 {
+    if (isRecordControlled())
+        return;
+
     tempoRatio.store (juce::jlimit (0.05, 4.0, ratio), std::memory_order_relaxed);
 }
 
@@ -1297,7 +1300,7 @@ void Deck::releaseResources()
     silenceStemEffect();
 }
 
-void Deck::processBlock (juce::AudioBuffer<float>& destination)
+void Deck::processBlock (juce::AudioBuffer<float>& destination, const PlatterMotion* platter)
 {
     destination.clear();
     blocksProcessed.fetch_add (1, std::memory_order_relaxed);
@@ -1325,9 +1328,46 @@ void Deck::processBlock (juce::AudioBuffer<float>& destination)
 
     const auto numSamples = static_cast<juce::int64> (track->audio.getNumSamples());
 
-    const auto scratching = jogTouched.load (std::memory_order_relaxed);
     const auto ticks = jogTicks.exchange (0.0, std::memory_order_relaxed);
     const auto blockSize = destination.getNumSamples();
+
+    // Whether the control record moves the track in this block. A signal that
+    // goes while the record is playing by itself is a needle lifted, or dust,
+    // and the music carries on. One that goes as the record slows is a hand
+    // stopping it, and the deck stops with it.
+    auto following = false;
+
+    if (platter == nullptr)
+    {
+        recordFollowed = recordSteady = recordLost = false;
+    }
+    else
+    {
+        if (platter->present)
+            recordLost = false;
+        else if (recordSteady)
+            recordLost = true;
+
+        recordSteady = platter->present && platter->steady;
+        following = platter->present || (platter->turning && ! recordLost);
+
+        // The record says whether the deck plays, except that running off the
+        // end of the track stops it as it always does.
+        const auto atEnd = readPosition >= static_cast<double> (numSamples) && platter->secondsMoved >= 0.0;
+
+        if (following)
+            playing.store (platter->turning && ! atEnd, std::memory_order_relaxed);
+        else if (recordFollowed && ! recordLost)
+            playing.store (false, std::memory_order_relaxed);   // it came to rest
+
+        recordFollowed = following;
+    }
+
+    // A record being handled rather than left to play is a hand on the platter,
+    // with everything that means for loops, slip, key lock and the end of the
+    // track. The jog wheel has no say while the record has the deck.
+    const auto scratching = platter != nullptr ? following && ! platter->steady
+                                               : jogTouched.load (std::memory_order_relaxed);
 
     // A hand on the platter is as good as pressing play: you can scratch a
     // stopped deck, and you expect to hear it.
@@ -1341,7 +1381,7 @@ void Deck::processBlock (juce::AudioBuffer<float>& destination)
     // Anything that takes the deck back ends a brake or backspin. The level
     // carries on from wherever the fade had reached, so it cannot click.
     if (spinActive.load (std::memory_order_relaxed)
-        && (spinAsked == spinCancel || ! wantPlay || scratching))
+        && (spinAsked == spinCancel || ! wantPlay || scratching || following))
     {
         const auto fade = static_cast<float> (juce::jmin (1.0, static_cast<double> (spinSamplesLeft) / spinFadeSamples));
         transportGain.setCurrentAndTargetValue (juce::jmin (transportGain.getCurrentValue(), fade));
@@ -1401,8 +1441,32 @@ void Deck::processBlock (juce::AudioBuffer<float>& destination)
     const auto tempoRate = fileToDevice * tempoRatio.load (std::memory_order_relaxed)
                          * rateTrim.load (std::memory_order_relaxed);
     double rate = tempoRate;
+    double rateStep = 0.0;      // added after each sample, so a speed can change within the block
 
-    if (scratching)
+    if (following)
+    {
+        // The rate goes from the record's speed at the start of the block to its
+        // speed at the end, a little at each sample, since a step a block would
+        // be heard as stairs. A small even amount on top makes the distance
+        // exactly what the record moved, so the track cannot creep away from it.
+        const auto n = static_cast<double> (juce::jmax (1, blockSize));
+        const auto toRate = track->sampleRate / deviceSampleRate;
+        const auto moved = platter->secondsMoved * track->sampleRate;
+        const auto first = platter->startSpeed * toRate;
+
+        rateStep = (platter->endSpeed * toRate - first) / n;
+        rate = first + (moved - (n * first + rateStep * n * (n - 1.0) / 2.0)) / n;
+        pitchBend = 0.0;
+        scratchTargetValid = false;
+    }
+    else if (platter != nullptr && ! wantPlay)
+    {
+        // The record stopped, and so has the track: it fades out where it is,
+        // not some way further on.
+        rate = 0.0;
+        pitchBend = 0.0;
+    }
+    else if (scratching)
     {
         // One turn of the platter moves one turn of a record at 33 1/3 rpm, so
         // the wheel feels like vinyl rather than like a scrub bar. A still hand
@@ -1447,14 +1511,17 @@ void Deck::processBlock (juce::AudioBuffer<float>& destination)
     const auto reversed = ! scratching && (reverseOn || censoring);
 
     if (reversed)
+    {
         rate = -rate;
+        rateStep = -rateStep;
+    }
 
     // A brake starts from the speed the deck is running at, in whichever
     // direction, and a backspin starts faster and the other way. Either walks
     // the rate to zero a sample at a time, because a step a block is heard as
     // the pitch moving in stairs.
     if ((spinAsked == spinBrake || spinAsked == spinBackspin)
-        && wantPlay && ! scratching && ! spinActive.load (std::memory_order_relaxed))
+        && wantPlay && ! scratching && ! following && ! spinActive.load (std::memory_order_relaxed))
     {
         const auto isBrake = spinAsked == spinBrake;
         const auto seconds = isBrake ? brakeSeconds : backspinSeconds;
@@ -1468,7 +1535,13 @@ void Deck::processBlock (juce::AudioBuffer<float>& destination)
     const auto spinning = spinActive.load (std::memory_order_relaxed);
 
     if (spinning)
+    {
         rate = spinRate;
+        rateStep = 0.0;
+    }
+
+    // The rate across the whole block, which is what the stretcher is given.
+    const auto blockRate = rate + rateStep * (juce::jmax (1, blockSize) - 1) / 2.0;
 
     const auto trim = trimGain.load (std::memory_order_relaxed);
     const auto outChannels = juce::jmin (2, destination.getNumChannels());
@@ -1511,14 +1584,14 @@ void Deck::processBlock (juce::AudioBuffer<float>& destination)
                          && ! spinning
                          && stretcher != nullptr
                          && outChannels == 2
-                         && (shift != 0 || (keyLocked && std::abs (rate - fileToDevice) > 1.0e-6));
+                         && (shift != 0 || (keyLocked && std::abs (blockRate - fileToDevice) > 1.0e-6));
 
     startStemEffect (separation, stretching);
 
     if (stretching)
     {
-        const auto pitchScale = std::pow (2.0, shift / 12.0) * (keyLocked ? 1.0 : rate / fileToDevice);
-        renderStretched (*track, destination, rate, fileToDevice, pitchScale, separation, stemGainTarget, stemPathTarget);
+        const auto pitchScale = std::pow (2.0, shift / 12.0) * (keyLocked ? 1.0 : blockRate / fileToDevice);
+        renderStretched (*track, destination, blockRate, fileToDevice, pitchScale, separation, stemGainTarget, stemPathTarget);
     }
     else
     {
@@ -1617,6 +1690,10 @@ void Deck::processBlock (juce::AudioBuffer<float>& destination)
         if (spinning && spinSamplesLeft > 0)
         {
             rate = --spinSamplesLeft > 0 ? rate + spinRateStep : 0.0;
+        }
+        else
+        {
+            rate += rateStep;
         }
     }
 
@@ -1720,6 +1797,18 @@ void Deck::processBlock (juce::AudioBuffer<float>& destination)
 
     readPosition = position;
     positionSeconds.store (position / track->sampleRate, std::memory_order_relaxed);
+
+    // A record left to play sets the tempo, so that the BPM shown, sync, Link
+    // and the echo times all follow it. Only a real change is stored, since it
+    // is read all over and the half-second average still wanders a little.
+    if (following && platter->steady)
+    {
+        const auto tempo = juce::jlimit (0.05, 4.0, platter->steadySpeed);
+
+        if (std::abs (tempo - tempoRatio.load (std::memory_order_relaxed)) > 0.0005 * tempo)
+            tempoRatio.store (tempo, std::memory_order_relaxed);
+    }
+
     peakLevel.store (juce::jmax (peak, peakLevel.load (std::memory_order_relaxed)),
                      std::memory_order_relaxed);
 }

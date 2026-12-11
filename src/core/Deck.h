@@ -12,6 +12,7 @@
 #include "analysis/Stems.h"
 #include "analysis/TrackAnalysis.h"
 #include "analysis/TapTempo.h"
+#include "core/PlatterMotion.h"
 #include "core/StemEffect.h"
 
 #include <array>
@@ -161,7 +162,15 @@ public:
     bool isQuantizeEnabled() const noexcept { return quantize.load (std::memory_order_relaxed); }
 
     /** 1.0 plays at the recorded speed. Pitch follows tempo unless key lock is on. */
+    /** Ignored while a control record has the deck, since the record sets it. */
     void setTempoRatio (double ratio);
+
+    /** Whether a control record moves this deck. Whoever renders it must then
+        pass the record's motion to processBlock. Play, with the record not
+        moving, plays on at the record's last tempo, and Pause stops that; while
+        the record moves, it alone says whether the deck plays. */
+    void setRecordControlled (bool shouldBe) noexcept { recordControlled.store (shouldBe, std::memory_order_relaxed); }
+    bool isRecordControlled() const noexcept { return recordControlled.load (std::memory_order_relaxed); }
     double getTempoRatio() const noexcept { return tempoRatio.load (std::memory_order_relaxed); }
 
     /** A touch on the speed that is nobody's tempo: what keeps a deck in step
@@ -477,8 +486,14 @@ public:
     void prepare (double sampleRate, int blockSize);
     void releaseResources();
 
-    /** Renders this deck into a stereo buffer, replacing its contents. */
-    void processBlock (juce::AudioBuffer<float>& destination);
+    /** Renders this deck into a stereo buffer, replacing its contents.
+
+        With a platter, a control record moves the track instead of the tempo
+        fader. Handled, the record is a hand on the platter; left to play, it is
+        the music playing, key lock and all, and its speed becomes the tempo. If
+        the signal goes while the record is playing, as when the needle is
+        lifted, the deck plays on at that tempo until the record is back. */
+    void processBlock (juce::AudioBuffer<float>& destination, const PlatterMotion* platter = nullptr);
 
     /** Renders the preview, replacing the buffer's contents, and returns whether
         there is one. Call after processBlock, for the same block. */
@@ -588,6 +603,12 @@ private:
     std::vector<std::unique_ptr<Track>> retired;        // under separationMutex
 
     std::atomic<bool> playing { false };
+    std::atomic<bool> recordControlled { false };
+
+    // Audio thread: what the control record did in the blocks before this one.
+    bool recordFollowed = false;    // it moved the track
+    bool recordSteady = false;      // and was playing by itself, with a signal
+    bool recordLost = false;        // its signal went while it was playing
     std::atomic<double> tempoRatio { 1.0 };
     std::atomic<double> rateTrim { 1.0 };
     std::atomic<double> cuePointSeconds { 0.0 };
