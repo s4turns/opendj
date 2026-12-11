@@ -321,6 +321,7 @@ set(OPENDJ_ENGINE_SOURCES
     ${CMAKE_SOURCE_DIR}/src/core/LinkSession.cpp
     ${CMAKE_SOURCE_DIR}/src/core/MixPoints.cpp
     ${CMAKE_SOURCE_DIR}/src/core/MicInput.cpp
+    ${CMAKE_SOURCE_DIR}/src/core/TimecodeInput.cpp
     ${CMAKE_SOURCE_DIR}/src/core/TimecodeTracker.cpp
     ${CMAKE_SOURCE_DIR}/src/core/Mixer.cpp
     ${CMAKE_SOURCE_DIR}/src/core/MasterEffects.cpp

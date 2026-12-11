@@ -760,6 +760,10 @@ bool AudioEngine::syncDeck (int followerIndex, int leaderIndex, double maxStretc
     auto& follower = *decks[(size_t) followerIndex];
     auto& leader = *decks[(size_t) leaderIndex];
 
+    // A record is moved by hand, and nothing here can move it.
+    if (follower.isRecordControlled())
+        return false;
+
     const auto followerAnalysis = follower.getAnalysis();
     const auto leaderAnalysis = leader.getAnalysis();
 
@@ -907,7 +911,10 @@ void AudioEngine::prepareToPlay (double sampleRate, int blockSize)
     masterBuffer.setSize (2, blockSize, false, true, true);
     cueBuffer.setSize (2, blockSize, false, true, true);
     recordingBuffer.setSize (2, blockSize, false, true, true);
-    inputBuffer.setSize (maxInputChannels, blockSize, false, true, true);
+    // One row more than there are inputs, never written, so that an input the
+    // mic must not hear can be pointed at silence.
+    inputBuffer.setSize (maxInputChannels + 1, blockSize, false, true, true);
+    inputBuffer.clear();
 
     for (auto& deck : decks)
         deck->prepare (sampleRate, blockSize);
@@ -916,6 +923,9 @@ void AudioEngine::prepareToPlay (double sampleRate, int blockSize)
     sampler.prepare (sampleRate);
     mic.prepare (sampleRate);
     aux.prepare (sampleRate);
+
+    for (auto& turntable : timecode)
+        turntable.prepare (sampleRate);
 }
 
 void AudioEngine::audioDeviceAboutToStart (juce::AudioIODevice* device)
@@ -990,10 +1000,33 @@ void AudioEngine::renderNextBlock (float* const* outputs, int numOutputChannels,
     std::array<juce::AudioBuffer<float>*, numDecks> deckPointers {};
     std::array<const juce::AudioBuffer<float>*, numDecks> previewPointers {};
 
+    // The mic and the aux hear the inputs, except those a turntable is driving
+    // a deck through. They are pointed at silence rather than left out, since
+    // the mic counts pairs among the inputs that are there, and leaving one out
+    // would move every pair after it.
+    const float* heardInputs[maxInputChannels] = {};
+    const auto* silence = inputBuffer.getReadPointer (maxInputChannels);
+    std::copy (std::begin (inputChannels), std::end (inputChannels), std::begin (heardInputs));
+
+    for (size_t i = 0; i < (size_t) numDecks; ++i)
+    {
+        if (! decks[i]->isRecordControlled())
+            continue;
+
+        for (auto ch = 2 * timecode[i].getInputPair(), last = ch + 1; ch <= last; ++ch)
+            if (ch < numActiveInputs)
+                heardInputs[ch] = silence;
+    }
+
     for (size_t i = 0; i < (size_t) numDecks; ++i)
     {
         deckViews[i].setDataToReferTo (deckBuffers[i].getArrayOfWritePointers(), 2, numSamples);
-        decks[i]->processBlock (deckViews[i]);
+
+        // Read whether or not the deck is on the record, when somebody is
+        // watching the meter or calibrating.
+        const auto driving = decks[i]->isRecordControlled();
+        const auto motion = timecode[i].process (inputChannels, numActiveInputs, numSamples, driving);
+        decks[i]->processBlock (deckViews[i], driving ? &motion : nullptr);
         deckPointers[i] = &deckViews[i];
 
         previewViews[i].setDataToReferTo (previewBuffers[i].getArrayOfWritePointers(), 2, numSamples);
@@ -1019,8 +1052,8 @@ void AudioEngine::renderNextBlock (float* const* outputs, int numOutputChannels,
     // a buffer of its own; the mic adds itself to that one when the aux made
     // it, and the taps below read it.
     juce::AudioBuffer<float> recordingView (recordingBuffer.getArrayOfWritePointers(), 2, numSamples);
-    const auto auxSeparate = aux.processBlock (inputChannels, numActiveInputs, masterView, recordingView, numSamples);
-    const auto& tap = mic.processBlock (inputChannels, numActiveInputs, masterView, recordingView, numSamples, auxSeparate)
+    const auto auxSeparate = aux.processBlock (heardInputs, numActiveInputs, masterView, recordingView, numSamples);
+    const auto& tap = mic.processBlock (heardInputs, numActiveInputs, masterView, recordingView, numSamples, auxSeparate)
                     ? recordingView
                     : masterView;
 
@@ -1272,7 +1305,7 @@ bool AudioEngine::syncDeckToLink (int deckIndex, double maxStretch)
     auto& deck = *decks[(size_t) deckIndex];
     const auto analysis = deck.getAnalysis();
 
-    if (analysis == nullptr || ! analysis->hasTempo())
+    if (analysis == nullptr || ! analysis->hasTempo() || deck.isRecordControlled())
         return false;
 
     const auto ratio = tempo::matchRatio (link.getTempo(), analysis->bpm);

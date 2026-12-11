@@ -27,6 +27,7 @@ target_sources(opendj-tests PRIVATE
     Loop_test.cpp
     MicInput_test.cpp
     TimecodeTracker_test.cpp
+    TimecodeInput_test.cpp
     Sampler_test.cpp
     Settings_test.cpp
     ${CMAKE_SOURCE_DIR}/src/app/Settings.cpp

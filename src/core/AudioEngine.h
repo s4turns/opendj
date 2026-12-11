@@ -15,6 +15,7 @@
 #include "core/Deck.h"
 #include "core/LinkSession.h"
 #include "core/MicInput.h"
+#include "core/TimecodeInput.h"
 #include "core/Mixer.h"
 #include "core/OutputRouter.h"
 #include "core/Sampler.h"
@@ -103,6 +104,15 @@ public:
         audio through a loopback device, laid over the mix before the mic so
         talkover ducks it along with the music. */
     MicInput& getAux() noexcept { return aux; }
+
+    /** The turntable that can drive each deck from a control record. The deck
+        follows it while Deck::isRecordControlled says so, and then its pair of
+        inputs is no longer heard through the mic or the aux: a control record
+        is a loud tone. */
+    TimecodeInput& getTimecode (int deckIndex) noexcept
+    {
+        return timecode[(size_t) juce::jlimit (0, numDecks - 1, deckIndex)];
+    }
 
     /** The most device inputs the engine reads: four pairs, enough for a mic
         and a line on any interface, and a fixed size so the audio thread
@@ -427,6 +437,7 @@ private:
     Sampler sampler;
     MicInput mic;
     MicInput aux { MicInput::Source::stereo };
+    std::array<TimecodeInput, (size_t) numDecks> timecode;
     SetRecorder recorder;
     Broadcaster broadcaster;
     RtmpBroadcaster rtmpBroadcaster;
