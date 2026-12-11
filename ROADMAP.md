@@ -65,7 +65,8 @@ that was listed after it except video.
 | Sandbox preview (#26) | ✅ | `Deck::startPreview`, `Deck::renderPreview`: a second playhead on the cue bus alone. The master is the same to the sample with one running. Not yet heard on real headphones |
 | Keyboard shortcuts of your own (#27) | ✅ | `src/control/KeyMap.*`, `src/ui/KeyboardSetupComponent.*`: any key on any action a button can do |
 | Controllers beyond the DJ-202 (#4) | 🚧 | Seven mappings in `mappings/`, translated from Mixxx's by `scripts/import-mixxx-mapping.py`. Tested by reading them back, not yet on any of the hardware. See Controllers below |
-| rekordbox import (#23) | ✅ | `src/library/RekordboxImport.*`: grids, hot cues, playlists, colours, ratings and comments |
+| Library import (#23) | ✅ | `src/library/`: `RekordboxImport.*` with grids, hot cues, playlists, colours, ratings and comments; `ITunesImport.*` with ratings, comments and playlists; `SeratoImport.*` with crates, colours, grids and hot cues. Serato's format is undocumented and follows Mixxx's reading of it; not yet tried on a real Serato library |
+| Tag editor and cover art (#23) | ✅ | `src/library/TagWriter.*` and `CoverArt.*`, `src/ui/TagEditorComponent.*`. Written into MP3 and FLAC, whose audio and other tags are kept to the byte; other kinds are kept in the library |
 | Stems on the GPU (#36) | ✅ | `src/analysis/StemModel.*`: ONNX Runtime with CUDA on an NVIDIA card, OpenVINO on Intel graphics or the CPU. A five minute track takes 27 s on an RTX 4070 against 118 s on the CPU. Core ML on a Mac: a six minute track takes about 26 s on an M5 Pro, 2.5 times as fast as its CPU |
 | Record the master output | ✅ | `src/core/SetRecorder.*`: WAV, FLAC or MP3, with a tracklist |
 | Split output cue | ✅ | `src/core/OutputRouter.*`, headphones on a stereo interface |
@@ -117,7 +118,7 @@ Some of it is partly there already: pitch bend through the jog wheel's nudge.
 | --- | --- |
 | A deeper sampler (#21) | Done: four banks of eight pads, recording a sample from a deck (its loop or whole bars, on the grid), and pads synced to the music's tempo. Sync changes speed and pitch together; it does not yet start a sample on the beat |
 | More from stems (#22) | Done: separating ahead of time from the library and playlists, four stem pads, and an echo, reverb or low pass on one stem. Tested with stems built by hand and a stand-in separator; no separation model has been run on this work |
-| Library import and metadata (#23) | iTunes and Music and Serato libraries; a tag editor; cover art. rekordbox collections import from their XML (`src/library/RekordboxImport.*`), with grids, hot cues, playlists, colours, ratings and comments, which the library now keeps |
+| Library import and metadata (#23) | Done: rekordbox, iTunes and Music, and Serato; a tag editor; covers; ratings, colours and comments. Left: covers in M4A, and tags written into M4A, Ogg, WAV and AIFF |
 | Sandbox (#26) | Done: Preview on each deck, in step with it when quantize is on. It does not go through key lock |
 | Keyboard mapper (#27) | Done: the Keyboard tab behind the Controller button, saved in `keyboard.json` |
 | Ableton Link (#29) | Done: tempo and beat, both ways. Tested between two engines over the network, not yet with Live or anything else |

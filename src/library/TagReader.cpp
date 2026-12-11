@@ -5,6 +5,8 @@
 
 #include "library/TagReader.h"
 
+#include "library/TagContainers.h"
+
 #include <cstring>
 
 namespace opendj
@@ -190,6 +192,30 @@ namespace
         }
     }
 
+    /** The comment in a COMM frame, which has a language and a name in front of
+        it. Only the one with no name is a comment: the rest are other
+        software's notes to itself. */
+    juce::String decodeComment (const Byte* data, int numBytes)
+    {
+        if (numBytes < 5)
+            return {};
+
+        const auto wide = data[0] == 1 || data[0] == 2;
+        auto start = 4;
+
+        if (data[0] == 1 && numBytes >= 8 && (data[4] == 0xFF || data[4] == 0xFE))
+            start = 6;
+
+        if (data[start] != 0 || (wide && (start + 1 >= numBytes || data[start + 1] != 0)))
+            return {};
+
+        start += wide ? 2 : 1;
+
+        juce::MemoryBlock text (data, 1);
+        text.append (data + start, (size_t) juce::jmax (0, numBytes - start));
+        return decodeTextFrame (static_cast<const Byte*> (text.getData()), (int) text.getSize());
+    }
+
     juce::String latin1Field (const Byte* data, int length)
     {
         juce::String s;
@@ -284,7 +310,7 @@ int TagReader::parseId3v2 (const void* rawData, int numBytes, TrackTags& tags)
         if (frameSize < 0 || position + frameSize > bodySize)
             break;
 
-        if (id.startsWithChar ('T') && id != "TXXX" && id != "TXX")
+        if ((id.startsWithChar ('T') && id != "TXXX" && id != "TXX") || id == "COMM" || id == "COM")
         {
             const auto* frame = body + position;
             auto frameLength = frameSize;
@@ -319,7 +345,12 @@ int TagReader::parseId3v2 (const void* rawData, int numBytes, TrackTags& tags)
                 }
             }
 
-            if (usable && frameLength > 0)
+            if (usable && frameLength > 0 && id.startsWith ("COM"))
+            {
+                if (const auto comment = decodeComment (frame, frameLength); comment.isNotEmpty())
+                    tags.comment = comment;
+            }
+            else if (usable && frameLength > 0)
                 applyFrame (id, decodeTextFrame (frame, frameLength), tags);
         }
 
@@ -502,6 +533,32 @@ TrackTags TagReader::read (juce::AudioFormatManager& formatManager, const juce::
         tags.album = pick ({ "id3album", "IPRD", "ALBUM" });
         tags.genre = pick ({ "id3genre", "GENR", "GENRE" });
         tags.bpm = pick ({ "id3bpm", "BPM" }).getDoubleValue();
+
+        // JUCE's FLAC reader passes over the tags.
+        if (file.hasFileExtension ("flac"))
+        {
+            juce::FileInputStream stream (file);
+
+            if (const auto metadata = stream.openedOk() ? FlacMetadata::read (stream) : std::nullopt)
+            {
+                const auto comments = metadata->getComments();
+                const auto prefer = [&comments] (juce::String& field, std::initializer_list<const char*> names)
+                {
+                    if (const auto value = comments.get (names); value.isNotEmpty())
+                        field = value;
+                };
+
+                prefer (tags.title, { "TITLE" });
+                prefer (tags.artist, { "ARTIST" });
+                prefer (tags.album, { "ALBUM" });
+                prefer (tags.genre, { "GENRE" });
+                prefer (tags.key, { "INITIALKEY", "KEY" });
+                prefer (tags.comment, { "COMMENT", "DESCRIPTION" });
+
+                if (const auto bpm = comments.get ({ "BPM", "TEMPO" }); bpm.isNotEmpty())
+                    tags.bpm = bpm.getDoubleValue();
+            }
+        }
     }
 
     guessFromFileName (file, tags);

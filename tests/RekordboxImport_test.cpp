@@ -188,8 +188,8 @@ TEST_CASE ("something that is not a rekordbox collection says so", "[library][re
 TEST_CASE ("importing a rekordbox collection fills the library", "[library][rekordbox]")
 {
     Fixture fixture;
-    const auto summary = opendj::RekordboxImport::importInto (fixture.library,
-                                                              opendj::RekordboxImport::parse (fixture.xml()));
+    const auto summary = opendj::importCollection (fixture.library,
+                                                   opendj::RekordboxImport::parse (fixture.xml()));
 
     REQUIRE (summary.tracksImported == 2);
     REQUIRE (summary.tracksMissing == 1);
@@ -256,7 +256,7 @@ TEST_CASE ("importing again leaves what was made here alone", "[library][rekordb
     REQUIRE (fixture.library.setTrackDetails (fixture.snow, 0, 0, {}) == false);   // not in the library yet
 
     const auto collection = opendj::RekordboxImport::parse (fixture.xml());
-    auto summary = opendj::RekordboxImport::importInto (fixture.library, collection);
+    auto summary = opendj::importCollection (fixture.library, collection);
 
     REQUIRE (summary.playlistsImported == 1);
     REQUIRE (summary.playlistsSkipped == juce::StringArray { "Warm up" });
@@ -269,7 +269,7 @@ TEST_CASE ("importing again leaves what was made here alone", "[library][rekordb
 
     // A comment written here is not wiped by rekordbox having none.
     REQUIRE (fixture.library.setTrackDetails (fixture.snow, 2, 0, "written here"));
-    summary = opendj::RekordboxImport::importInto (fixture.library, collection);
+    summary = opendj::importCollection (fixture.library, collection);
 
     REQUIRE (summary.playlistsImported == 0);
     REQUIRE (summary.playlistsSkipped.size() == 2);

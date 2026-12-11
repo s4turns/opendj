@@ -351,8 +351,14 @@ set(OPENDJ_ENGINE_SOURCES
     ${CMAKE_SOURCE_DIR}/src/control/AlsaMidiCompat.cpp
     ${CMAKE_SOURCE_DIR}/src/library/Library.cpp
     ${CMAKE_SOURCE_DIR}/src/library/LibraryScanner.cpp
+    ${CMAKE_SOURCE_DIR}/src/library/CollectionImport.cpp
+    ${CMAKE_SOURCE_DIR}/src/library/CoverArt.cpp
+    ${CMAKE_SOURCE_DIR}/src/library/ITunesImport.cpp
     ${CMAKE_SOURCE_DIR}/src/library/RekordboxImport.cpp
+    ${CMAKE_SOURCE_DIR}/src/library/SeratoImport.cpp
+    ${CMAKE_SOURCE_DIR}/src/library/TagContainers.cpp
     ${CMAKE_SOURCE_DIR}/src/library/TagReader.cpp
+    ${CMAKE_SOURCE_DIR}/src/library/TagWriter.cpp
     ${CMAKE_SOURCE_DIR}/src/visual/Visualizer.cpp)
 
 # ---------------------------------------------------------------------------
@@ -392,6 +398,7 @@ target_sources(OpenDJ PRIVATE
     src/app/Settings.cpp
     src/ui/BeatMatchComponent.cpp
     src/ui/BrowserComponent.cpp
+    src/ui/TagEditorComponent.cpp
     src/ui/DeckComponent.cpp
     src/ui/BeatGridEditor.cpp
     src/ui/KeyboardSetupComponent.cpp

@@ -368,7 +368,32 @@ Search matches every word you type against the artist, title, album and path, so
 deck that is not playing, or drag it onto the deck you meant.
 
 The database is a single SQLite file, in `~/.config/OpenDJ` on Linux. Deleting it costs you the
-analysis and nothing else.
+analysis, and the ratings, colours, hot cues and playlists kept in it.
+
+### Bringing a collection along
+
+**Import** reads what another program has made of your music:
+
+| From | What comes along |
+|---|---|
+| rekordbox, from File > Export Collection in xml format | Tags, ratings, colours, comments, beat grids, hot cues with their names, playlists |
+| iTunes or Music, from File > Library > Export Library | Tags, ratings, comments, playlists |
+| Serato, from the `_Serato_` folder in your Music folder or on your music disk | Tags, colours, comments and crates. Beat grids and hot cues with their names, from MP3 and FLAC |
+
+Only tracks that are on this computer come in. A field the other program has filled in wins over
+the one here, one it has not does not wipe it, and a playlist whose name is taken is left out. A
+beat grid that changes tempo is left to OpenDJ's analyser.
+
+### Ratings, colours, tags and covers
+
+Right-click a track, or several, for **Rating** and **Colour**. **Edit tags** opens a window for
+the title, artist, album, genre, key, comment and cover of one. Tags and covers go into the file
+itself if it is MP3 or FLAC, so other programs see them too; the audio is not touched, and neither
+is anything else in the file's tags, such as Serato's cues. Untick **Save in the music file too**
+to keep tags in OpenDJ's library only. Ratings and colours are always kept there.
+
+The cover of the track on a deck is on its platter: the one in an MP3 or FLAC, or a `cover.jpg`,
+`folder.jpg` or `front.jpg` beside the track.
 
 Tempo detection was checked against 60 tracks from a 13,000 track techno collection, and agrees
 with Mixxx on 57 of them; [ROADMAP.md](ROADMAP.md) has the detail and the method.

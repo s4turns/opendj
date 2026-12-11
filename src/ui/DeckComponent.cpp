@@ -4,6 +4,8 @@
 */
 
 #include "ui/DeckComponent.h"
+
+#include "library/CoverArt.h"
 #include "ui/BeatGridEditor.h"
 
 #include "ui/HotCueColours.h"
@@ -572,6 +574,32 @@ void DeckComponent::setWaveformZoom (double seconds)
     scrollingWave.setWindowSeconds (seconds);
 }
 
+void DeckComponent::reloadCover (const juce::File& file)
+{
+    if (file == shownFile)
+        loadCover();
+}
+
+void DeckComponent::loadCover()
+{
+    platter.setCover ({});
+
+    if (shownFile == juce::File())
+        return;
+
+    // From a disk that may be slow, and by then another track may be on.
+    juce::Thread::launch ([safe = juce::Component::SafePointer<DeckComponent> (this), file = shownFile]
+    {
+        const auto image = CoverArt::load (file, 256);
+
+        juce::MessageManager::callAsync ([safe, file, image]
+        {
+            if (safe != nullptr && safe->shownFile == file)
+                safe->platter.setCover (image);
+        });
+    });
+}
+
 void DeckComponent::refresh()
 {
     const auto loading = engine.isDeckLoading (index);
@@ -584,6 +612,12 @@ void DeckComponent::refresh()
         scrollingWave.setAnalysis (shownAnalysis);
         overviewWave.setAnalysis (shownAnalysis);
         hotCueNamesDirty = true;   // a new track brings its own cue names
+    }
+
+    if (const auto file = deck.getLoadedFile(); file != shownFile)
+    {
+        shownFile = file;
+        loadCover();
     }
 
     platter.refresh (shownAnalysis);

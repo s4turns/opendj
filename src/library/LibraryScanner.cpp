@@ -137,6 +137,7 @@ void LibraryScanner::scanFolders()
                 break;
 
             const auto tags = TagReader::read (formatManager, file);
+            const auto known = library.findTrack (file);
 
             TrackRecord record;
             record.file = file;
@@ -145,10 +146,25 @@ void LibraryScanner::scanFolders()
             record.album = tags.album;
             record.genre = tags.genre;
             record.key = tags.key;
+
+            if (known.has_value() && known->tagsEdited)
+            {
+                record.title = known->title;
+                record.artist = known->artist;
+                record.album = known->album;
+                record.genre = known->genre;
+                record.key = known->key;
+            }
+
             record.durationSeconds = tags.durationSeconds;
             record.fileSize = file.getSize();
             record.fileModified = file.getLastModificationTime().toMilliseconds();
             library.upsertTrack (record);
+
+            // Only for a track never seen before. After that the comment is
+            // whatever somebody has made of it here.
+            if (! known.has_value() && tags.comment.isNotEmpty())
+                library.setTrackDetails (file, 0, 0, tags.comment);
 
             {
                 std::lock_guard<std::mutex> lock (progressMutex);

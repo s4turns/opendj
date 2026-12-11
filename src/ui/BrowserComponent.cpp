@@ -5,7 +5,10 @@
 
 #include "ui/BrowserComponent.h"
 
+#include "library/ITunesImport.h"
 #include "library/RekordboxImport.h"
+#include "library/SeratoImport.h"
+#include "ui/TrackColours.h"
 
 #include <algorithm>
 
@@ -89,7 +92,7 @@ BrowserComponent::BrowserComponent (Library& libraryToUse, LibraryScanner& scann
     // Not sortable: the library has no index for them, and they are mostly
     // empty until a collection is imported.
     const auto unsortable = juce::TableHeaderComponent::defaultFlags & ~juce::TableHeaderComponent::sortable;
-    header.addColumn ("Rating", rating, 70, 50, 90, unsortable);
+    header.addColumn ("Rating", rating, 86, 50, 110, unsortable);
     header.addColumn ("Comment", comment, 160, 60, -1, unsortable);
     header.setSortColumnId (artist, true);
     header.setStretchToFitActive (true);
@@ -294,28 +297,57 @@ void BrowserComponent::addFolderClicked()
 
 void BrowserComponent::importClicked()
 {
-    importChooser = std::make_unique<juce::FileChooser> ("Import a rekordbox collection (xml)",
-                                                         juce::File(), "*.xml");
+    const auto music = juce::File::getSpecialLocation (juce::File::userMusicDirectory);
+    const auto safe = juce::Component::SafePointer<BrowserComponent> (this);
+
+    juce::PopupMenu menu;
+
+    menu.addItem ("rekordbox collection (xml)...", [safe]
+    {
+        if (safe != nullptr)
+            safe->chooseImport ("Import a rekordbox collection (xml)", {}, false, RekordboxImport::read);
+    });
+
+    menu.addItem ("iTunes or Music library (xml)...", [safe, music]
+    {
+        if (safe != nullptr)
+            safe->chooseImport ("Import an iTunes or Music library (xml)", music, false, ITunesImport::read);
+    });
+
+    menu.addItem ("Serato library...", [safe, music]
+    {
+        if (safe != nullptr)
+            safe->chooseImport ("Choose the _Serato_ folder", music, true, SeratoImport::read);
+    });
+
+    menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (importButton));
+}
+
+void BrowserComponent::chooseImport (const juce::String& prompt, const juce::File& start, bool folder,
+                                     std::function<ImportedCollection (const juce::File&)> read)
+{
+    importChooser = std::make_unique<juce::FileChooser> (prompt, start, folder ? "" : "*.xml");
 
     importChooser->launchAsync (juce::FileBrowserComponent::openMode
-                                | juce::FileBrowserComponent::canSelectFiles,
-                                [this] (const juce::FileChooser& chooser)
+                                | (folder ? juce::FileBrowserComponent::canSelectDirectories
+                                          : juce::FileBrowserComponent::canSelectFiles),
+                                [this, read] (const juce::FileChooser& chooser)
     {
-        const auto xml = chooser.getResult();
+        const auto chosen = chooser.getResult();
 
-        if (! xml.existsAsFile())
+        if (! chosen.exists())
             return;
 
         importButton.setEnabled (false);
         importButton.setButtonText ("Importing...");
 
-        // A collection of thousands of tracks takes a while to write, so it is
-        // done away from the message thread and reported when it is done.
-        juce::Thread::launch ([safe = juce::Component::SafePointer<BrowserComponent> (this), &target = library, xml]
+        // A collection of thousands of tracks takes a while to read and write,
+        // so it is done away from the message thread and reported when it is
+        // done.
+        juce::Thread::launch ([safe = juce::Component::SafePointer<BrowserComponent> (this), &target = library, chosen, read]
         {
-            const auto collection = RekordboxImport::read (xml);
-            const auto summary = collection.error.isEmpty() ? RekordboxImport::importInto (target, collection)
-                                                            : RekordboxImportSummary();
+            const auto collection = read (chosen);
+            const auto summary = collection.error.isEmpty() ? importCollection (target, collection) : ImportSummary();
 
             juce::MessageManager::callAsync ([safe, collection, summary]
             {
@@ -331,11 +363,19 @@ void BrowserComponent::importClicked()
 
                 juce::AlertWindow::showMessageBoxAsync (
                     collection.error.isEmpty() ? juce::MessageBoxIconType::InfoIcon : juce::MessageBoxIconType::WarningIcon,
-                    "Import rekordbox collection",
+                    "Import from " + collection.source,
                     collection.error.isEmpty() ? summary.describe() : collection.error);
             });
         });
     });
+}
+
+void BrowserComponent::editTags (const juce::File& file)
+{
+    const auto record = library.findTrack (file);
+
+    if (record.has_value())
+        TagEditorComponent::show (library, *record, tagHooks);
 }
 
 void BrowserComponent::removeFolderClicked()
@@ -556,6 +596,54 @@ void BrowserComponent::cellClicked (int row, int, const juce::MouseEvent& e)
 
     menu.addSubMenu (count == 1 ? juce::String ("Add to playlist")
                                 : "Add " + juce::String (count) + " tracks to playlist", playlists);
+
+    // What somebody thinks of a track, for as many as are selected.
+    const auto change = [safe = juce::Component::SafePointer<BrowserComponent> (this), chosenFiles] (auto edit)
+    {
+        return [safe, chosenFiles, edit]
+        {
+            if (safe == nullptr)
+                return;
+
+            for (const auto& file : chosenFiles)
+            {
+                if (auto record = safe->library.findTrack (file))
+                {
+                    edit (*record);
+                    safe->library.setTrackDetails (file, record->rating, record->colour, record->comment);
+                }
+            }
+        };
+    };
+
+    const auto clicked = rows[(size_t) row];
+    juce::PopupMenu ratings, colours;
+
+    for (int stars = 0; stars <= 5; ++stars)
+        ratings.addItem (stars == 0 ? juce::String ("None") : juce::String::repeatedString (juce::String::fromUTF8 ("\xe2\x98\x85"), stars),
+                         true, count == 1 && clicked.rating == stars,
+                         change ([stars] (TrackRecord& record) { record.rating = stars; }));
+
+    colours.addItem ("None", true, count == 1 && clicked.colour == 0, change ([] (TrackRecord& record) { record.colour = 0; }));
+
+    for (const auto& choice : trackColours)
+    {
+        juce::PopupMenu::Item item (choice.name);
+        item.colour = juce::Colour (choice.argb);
+        item.isTicked = count == 1 && clicked.colour == choice.argb;
+        item.action = change ([argb = choice.argb] (TrackRecord& record) { record.colour = argb; });
+        colours.addItem (std::move (item));
+    }
+
+    menu.addSubMenu ("Rating", ratings);
+    menu.addSubMenu ("Colour", colours);
+
+    if (count == 1)
+        menu.addItem ("Edit tags...", [safe = juce::Component::SafePointer<BrowserComponent> (this), file = chosenFiles.front()]
+        {
+            if (safe != nullptr)
+                safe->editTags (file);
+        });
 
     stemPrepareMenu.addTo (menu, count == 1 ? juce::String ("Prepare stems")
                                             : "Prepare stems for " + juce::String (count) + " tracks", true);

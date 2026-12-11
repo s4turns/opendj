@@ -212,6 +212,22 @@ MainComponent::MainComponent()
             safe->dispatcher.dispatch ({ Action::stemsPrepareCancel, 0, 0, 1.0f });
     };
 
+    // Stems are known by their file's size and date, which writing a tag changes
+    // without touching the audio they were made from.
+    browser->tagHooks.beforeWriting = [this] (const juce::File& file) -> std::function<void()>
+    {
+        if (! engine.getStemSeparator().isCached (file))
+            return {};
+
+        return [this, file] { engine.getStemSeparator().keepCached (file); };
+    };
+    browser->tagHooks.saved = [safe = juce::Component::SafePointer<MainComponent> (this)] (const juce::File& file)
+    {
+        if (safe != nullptr)
+            for (auto& view : safe->deckViews)
+                view->reloadCover (file);
+    };
+
     browser->stemPrepareMenu = stemMenu;
     playlistView->stemPrepareMenu = stemMenu;
     browser->stemStatus = [this] { return engine.getStemQueueProgress().describe(); };

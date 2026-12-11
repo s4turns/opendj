@@ -50,7 +50,10 @@ target_sources(opendj-tests PRIVATE
     LinkSession_test.cpp
     OwnedProcess_test.cpp
     Library_test.cpp
+    ITunesImport_test.cpp
     RekordboxImport_test.cpp
+    SeratoImport_test.cpp
+    TagWriter_test.cpp
     LibraryScanner_test.cpp
     TagReader_test.cpp
     ${OPENDJ_ENGINE_SOURCES})

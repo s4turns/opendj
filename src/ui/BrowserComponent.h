@@ -10,6 +10,9 @@
 #include "library/Library.h"
 #include "library/LibraryScanner.h"
 #include "ui/StemPrepareMenu.h"
+#include "ui/TagEditorComponent.h"
+
+#include "library/CollectionImport.h"
 
 #include <functional>
 #include <vector>
@@ -40,6 +43,9 @@ public:
     /** Called after the right-click menu put a track in a playlist, so the
         playlist tab can show it. */
     std::function<void()> onPlaylistsChanged;
+
+    /** What else to tell when a file's tags are written. */
+    TagEditorComponent::Hooks tagHooks;
 
     /** Offers stems in the right-click menu, for the selection. */
     StemPrepareMenu stemPrepareMenu;
@@ -105,6 +111,9 @@ private:
     void addFolderClicked();
     void removeFolderClicked();
     void importClicked();
+    void chooseImport (const juce::String& prompt, const juce::File& start, bool folder,
+                       std::function<ImportedCollection (const juce::File&)> read);
+    void editTags (const juce::File& file);
     juce::File folderForRow (int row) const;
 
     Library& library;

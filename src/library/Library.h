@@ -46,6 +46,10 @@ struct TrackRecord
     juce::uint32 colour = 0;        ///< ARGB, 0 for none
     juce::String comment;
 
+    /** The title and so on were typed in here, and the file does not say the
+        same: it is of a kind that cannot be written to. A scan leaves them. */
+    bool tagsEdited = false;
+
     /** Title, or the file name when there is none. */
     juce::String displayTitle() const;
 };
@@ -127,6 +131,16 @@ public:
         written; the analysis columns only when the record says analysed. A
         file whose size or date changed loses its analysis. */
     juce::int64 upsertTrack (const TrackRecord& record);
+
+    /** Title, artist, album, genre and key as typed in by a person, for a track
+        already in the library.
+
+        `replaceFile`, if there is one, puts a file with the same tags in it in
+        place of the old. It is called with the library locked, so that nobody
+        sees the new file before its new size and date are down here too:
+        anything that did would take it for another recording, and throw its
+        analysis and its beat grid away. Nothing is changed if it fails. */
+    juce::Result setTags (const TrackRecord& edited, const std::function<juce::Result()>& replaceFile = {});
 
     bool removeTrack (const juce::File& file);
 

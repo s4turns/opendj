@@ -83,11 +83,12 @@ namespace
     constexpr const char* trackColumns =
         "id, path, title, artist, album, genre, key, duration_seconds, bpm, "
         "first_beat_seconds, tempo_confidence, analysis_version, file_size, file_modified, "
-        "rating, colour, comment";
+        "rating, colour, comment, tags_edited";
 
     // 2: rating, colour and comment columns, and the hot_cues table.
     // 3: a name column on hot_cues.
-    constexpr int schemaVersion = 4;
+    // 5: tags_edited on tracks.
+    constexpr int schemaVersion = 5;
 
     juce::String pathOf (const juce::File& file)
     {
@@ -240,7 +241,8 @@ juce::Result Library::createSchema()
         && addColumnIfMissing ("tracks", "comment", "TEXT NOT NULL DEFAULT ''")
         && addColumnIfMissing ("hot_cues", "name", "TEXT NOT NULL DEFAULT ''")
         && addColumnIfMissing ("tracks", "grid_edited", "INTEGER NOT NULL DEFAULT 0")
-        && addColumnIfMissing ("tracks", "loudness_lufs", "REAL NOT NULL DEFAULT 0");
+        && addColumnIfMissing ("tracks", "loudness_lufs", "REAL NOT NULL DEFAULT 0")
+        && addColumnIfMissing ("tracks", "tags_edited", "INTEGER NOT NULL DEFAULT 0");
 
     if (! upgraded)
         return juce::Result::fail (juce::String ("Could not create the library schema: ") + sqlite3_errmsg (database));
@@ -381,6 +383,7 @@ TrackRecord Library::recordFromRow (Statement& row)
     record.rating = row.getInt (14);
     record.colour = (juce::uint32) row.getInt64 (15);
     record.comment = row.getText (16);
+    record.tagsEdited = row.getInt (17) != 0;
     return record;
 }
 
@@ -806,6 +809,52 @@ int Library::countAnalysed() const
     Statement count (database, "SELECT COUNT(*) FROM tracks WHERE analysis_version = ? OR analysis_version < 0");
     count.bind (1, analysisVersion);
     return count.step() ? count.getInt (0) : 0;
+}
+
+juce::Result Library::setTags (const TrackRecord& edited, const std::function<juce::Result()>& replaceFile)
+{
+    {
+        std::lock_guard<std::mutex> lock (mutex);
+
+        Statement existing (database, "SELECT file_size, file_modified FROM tracks WHERE path = ?");
+        existing.bind (1, pathOf (edited.file));
+
+        if (! existing.step())
+            return juce::Result::fail ("The track is no longer in the library.");
+
+        auto size = existing.getInt64 (0);
+        auto modified = existing.getInt64 (1);
+
+        if (replaceFile != nullptr)
+        {
+            // A file somebody else has changed since it was scanned does need
+            // analysing again, so the old size and date stay, for the next
+            // scan to find wrong.
+            const auto wasAsScanned = size == edited.file.getSize()
+                                   && modified == edited.file.getLastModificationTime().toMilliseconds();
+
+            if (const auto result = replaceFile(); result.failed())
+                return result;
+
+            if (wasAsScanned)
+            {
+                size = edited.file.getSize();
+                modified = edited.file.getLastModificationTime().toMilliseconds();
+            }
+        }
+
+        Statement update (database, "UPDATE tracks SET title = ?, artist = ?, album = ?, genre = ?, key = ?,"
+                                    " file_size = ?, file_modified = ?, tags_edited = ? WHERE path = ?");
+        update.bind (1, edited.title).bind (2, edited.artist).bind (3, edited.album).bind (4, edited.genre)
+              .bind (5, edited.key).bind (6, size).bind (7, modified).bind (8, replaceFile != nullptr ? 0 : 1)
+              .bind (9, pathOf (edited.file));
+
+        if (! update.run())
+            return juce::Result::fail ("The library could not be written to.");
+    }
+
+    changed();
+    return juce::Result::ok();
 }
 
 bool Library::setTrackDetails (const juce::File& file, int rating, juce::uint32 colour, const juce::String& comment)

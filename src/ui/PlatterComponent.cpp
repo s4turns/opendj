@@ -87,6 +87,15 @@ void PlatterComponent::refresh (const std::shared_ptr<const TrackAnalysis>& anal
     repaint();
 }
 
+void PlatterComponent::setCover (const juce::Image& image)
+{
+    if (! cover.isValid() && ! image.isValid())
+        return;
+
+    cover = image;
+    repaint();
+}
+
 void PlatterComponent::paint (juce::Graphics& g)
 {
     const auto centre = platterCentre();
@@ -143,14 +152,31 @@ void PlatterComponent::paint (juce::Graphics& g)
 
     // Centre label and spindle.
     const auto labelRadius = recordRadius * 0.42f;
+    const auto label = juce::Rectangle<float> (labelRadius * 2.0f, labelRadius * 2.0f).withCentre (centre);
     g.setColour (labelColour);
-    g.fillEllipse (juce::Rectangle<float> (labelRadius * 2.0f, labelRadius * 2.0f).withCentre (centre));
+    g.fillEllipse (label);
 
     g.setColour (loaded ? (playing ? accentColour : juce::Colours::grey) : juce::Colours::dimgrey);
-    g.setFont (juce::FontOptions (juce::jmax (11.0f, labelRadius * 0.75f), juce::Font::bold));
-    g.drawText (name,
-                juce::Rectangle<float> (labelRadius * 2.0f, labelRadius * 2.0f).withCentre (centre),
-                juce::Justification::centred);
+
+    if (loaded && cover.isValid())
+    {
+        // It stays the right way up while the record turns under it, since a
+        // cover is there to be recognised.
+        {
+            const juce::Graphics::ScopedSaveState state (g);
+            juce::Path round;
+            round.addEllipse (label);
+            g.reduceClipRegion (round);
+            g.drawImage (cover, label, juce::RectanglePlacement::centred | juce::RectanglePlacement::fillDestination);
+        }
+
+        g.drawEllipse (label, 1.5f);
+    }
+    else
+    {
+        g.setFont (juce::FontOptions (juce::jmax (11.0f, labelRadius * 0.75f), juce::Font::bold));
+        g.drawText (name, label, juce::Justification::centred);
+    }
 
     g.setColour (juce::Colours::black);
     g.fillEllipse (juce::Rectangle<float> (3.0f, 3.0f).withCentre (centre));
