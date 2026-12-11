@@ -18,7 +18,20 @@ namespace opendj
 
 namespace
 {
-    constexpr int retirementSweepMs = 500;
+    // The timer is as quick as Link needs, and most of what it does is wanted
+    // only every half second.
+    constexpr int timerIntervalMs = 100;
+    constexpr int ticksPerSweep = 5;
+
+    // How hard a deck out of step with the Link session is pulled back: a
+    // twentieth of the distance, up to a hundredth of its speed, which is less
+    // than anyone hears and gets there in seconds.
+    constexpr double linkPull = 0.05;
+    constexpr double mostLinkPull = 0.01;
+
+    // Link keeps a tempo as whole microseconds to a beat, so what comes back is
+    // not quite what was sent.
+    constexpr double sameTempo = 0.02;
     constexpr int preferredOutputChannels = 4;   // master pair plus cue pair
 
     // What a DJ set needs out of a buffer size: small enough that a scratch
@@ -158,7 +171,7 @@ juce::String AudioEngine::initialise (const juce::StringArray& preferredDeviceNa
         {
             deviceChoiceReason = "chosen last time";
             deviceManager.addAudioCallback (this);
-            startTimer (retirementSweepMs);
+            startTimer (timerIntervalMs);
             return {};
         }
     }
@@ -222,7 +235,7 @@ juce::String AudioEngine::initialise (const juce::StringArray& preferredDeviceNa
                 deviceChoiceReason = "matched the controller";
                 tightenBufferSize();
                 deviceManager.addAudioCallback (this);
-                startTimer (retirementSweepMs);
+                startTimer (timerIntervalMs);
                 return {};
             }
         }
@@ -246,7 +259,7 @@ juce::String AudioEngine::initialise (const juce::StringArray& preferredDeviceNa
                     deviceChoiceReason = "has a cue bus";
                     tightenBufferSize();
                     deviceManager.addAudioCallback (this);
-                    startTimer (retirementSweepMs);
+                    startTimer (timerIntervalMs);
                     return {};
                 }
             }
@@ -287,7 +300,7 @@ juce::String AudioEngine::initialise (const juce::StringArray& preferredDeviceNa
 
     tightenBufferSize();
     deviceManager.addAudioCallback (this);
-    startTimer (retirementSweepMs);
+    startTimer (timerIntervalMs);
     return {};
 }
 
@@ -881,6 +894,8 @@ juce::String AudioEngine::getDeviceDescription() const
 
 void AudioEngine::prepareToPlay (double sampleRate, int blockSize)
 {
+    preparedSampleRate = sampleRate > 0.0 ? sampleRate : 44100.0;
+
     for (auto& buffer : deckBuffers)
         buffer.setSize (2, blockSize, false, true, true);
 
@@ -904,6 +919,8 @@ void AudioEngine::prepareToPlay (double sampleRate, int blockSize)
 void AudioEngine::audioDeviceAboutToStart (juce::AudioIODevice* device)
 {
     prepareToPlay (device->getCurrentSampleRate(), device->getCurrentBufferSizeSamples());
+
+    outputLatencySeconds.store (device->getOutputLatencyInSamples() / preparedSampleRate, std::memory_order_relaxed);
 
     deviceOutputChannels.store (device->getActiveOutputChannels().countNumberOfSetBits(),
                                 std::memory_order_relaxed);
@@ -982,6 +999,8 @@ void AudioEngine::renderNextBlock (float* const* outputs, int numOutputChannels,
         if (decks[i]->renderPreview (previewViews[i]))
             previewPointers[i] = &previewViews[i];
     }
+
+    measureAgainstLink (numSamples);
 
     juce::AudioBuffer<float> masterView (masterBuffer.getArrayOfWritePointers(), 2, numSamples);
     juce::AudioBuffer<float> cueView (cueBuffer.getArrayOfWritePointers(), 2, numSamples);
@@ -1159,8 +1178,175 @@ int AudioEngine::findLoudestPlayingDeck (bool requireBeatGrid) const
     return best;
 }
 
+//==============================================================================
+// Ableton Link
+//==============================================================================
+
+void AudioEngine::describeDecksToLink (double sessionTempo)
+{
+    for (int i = 0; i < numDecks; ++i)
+    {
+        auto& asked = linkDecks[(size_t) i];
+        const auto analysis = decks[(size_t) i]->getAnalysis();
+        const auto hasGrid = analysis != nullptr && analysis->hasTempo();
+
+        asked.beatSeconds.store (hasGrid ? analysis->secondsPerBeat() : 0.0, std::memory_order_relaxed);
+        asked.firstBeatSeconds.store (hasGrid ? analysis->firstBeatSeconds : 0.0, std::memory_order_relaxed);
+        asked.sessionBeats.store (tempo::beatsPerBeat (sessionTempo, getEffectiveBpm (i)), std::memory_order_relaxed);
+    }
+}
+
+void AudioEngine::measureAgainstLink (int numSamples) noexcept
+{
+    if (! link.isEnabled())
+        return;
+
+    // The decks have just rendered this block, so they are at the end of it,
+    // which will be heard once the device has got through it.
+    const auto untilHeard = numSamples / preparedSampleRate + outputLatencySeconds.load (std::memory_order_relaxed);
+
+    for (int i = 0; i < numDecks; ++i)
+    {
+        auto& asked = linkDecks[(size_t) i];
+        const auto beatSeconds = asked.beatSeconds.load (std::memory_order_relaxed);
+
+        if (beatSeconds <= 0.0)
+            continue;
+
+        const auto beat = (decks[(size_t) i]->getPositionSeconds()
+                             - asked.firstBeatSeconds.load (std::memory_order_relaxed)) / beatSeconds;
+        const auto ahead = link.beatsAhead (beat, untilHeard, asked.sessionBeats.load (std::memory_order_relaxed));
+
+        // The device asks for its blocks early or late by a millisecond or two,
+        // so the answer is averaged, unless the deck or the session has moved
+        // and there is nothing to average it with.
+        const auto before = asked.ahead.load (std::memory_order_relaxed);
+        const auto change = LinkSession::wrapped (ahead - before, 4.0);
+        const auto startOver = asked.startOver.exchange (false, std::memory_order_relaxed)
+                            || std::abs (change) > 0.1
+                            || ! decks[(size_t) i]->isPlaying();
+
+        asked.ahead.store (startOver ? ahead : LinkSession::wrapped (before + change * 0.05, 4.0),
+                           std::memory_order_relaxed);
+    }
+}
+
+bool AudioEngine::syncDeckToLink (int deckIndex, double maxStretch)
+{
+    if (! juce::isPositiveAndBelow (deckIndex, numDecks) || link.getNumPeers() == 0)
+        return false;
+
+    auto& deck = *decks[(size_t) deckIndex];
+    const auto analysis = deck.getAnalysis();
+
+    if (analysis == nullptr || ! analysis->hasTempo())
+        return false;
+
+    const auto ratio = tempo::matchRatio (link.getTempo(), analysis->bpm);
+
+    if (! tempo::isGentle (ratio, maxStretch))
+        return false;
+
+    deck.setTempoRatio (ratio);
+
+    // A deck standing still is at no particular place in the beat. It is put
+    // right when it plays.
+    if (deck.isPlaying())
+    {
+        auto& asked = linkDecks[(size_t) deckIndex];
+        const auto ahead = LinkSession::wrapped (asked.ahead.load (std::memory_order_relaxed), 1.0);
+
+        deck.seekToSeconds (deck.getPositionSeconds() - ahead * analysis->secondsPerBeat());
+        asked.startOver.store (true, std::memory_order_relaxed);
+    }
+
+    return true;
+}
+
+void AudioEngine::updateLink()
+{
+    const auto on = link.isEnabled();
+    const auto leader = on ? findMasterTempoDeck() : -1;
+    const auto peers = link.getNumPeers();
+
+    auto trim = 1.0;
+
+    // Before there is anything to lead as well, so that a deck has an answer
+    // waiting at the moment it starts.
+    if (on)
+        describeDecksToLink (link.getTempo());
+
+    if (leader >= 0)
+    {
+        const auto session = link.getTempo();
+        const auto deckTempo = getEffectiveBpm (leader);
+        const auto firstToPlay = linkLeader < 0;
+        const auto deckMoved = leader != linkLeader || std::abs (deckTempo - linkDeckTempo) > sameTempo;
+        const auto sessionMoved = linkSessionTempo > 0.0 && std::abs (session - linkSessionTempo) > sameTempo;
+
+        if (firstToPlay && peers > 0)
+        {
+            // Others are already playing, and this is the one that joins in.
+            syncDeckToLink (leader, mostLinkStretch);
+        }
+        else if (sessionMoved && peers > 0)
+        {
+            // Every deck by as much as the one leading, or they would come
+            // apart from each other.
+            if (const auto change = tempo::matchRatio (session, deckTempo); tempo::isGentle (change, mostLinkStretch))
+                for (auto& deck : decks)
+                    if (deck->isPlaying())
+                        deck->setTempoRatio (deck->getTempoRatio() * change);
+        }
+        else if (deckMoved || peers == 0)
+        {
+            const auto wanted = deckTempo * (firstToPlay ? 1.0 : tempo::beatsPerBeat (session, deckTempo));
+
+            if (std::abs (wanted - session) > sameTempo)
+                link.setTempo (wanted);
+        }
+
+        describeDecksToLink (link.getTempo());
+
+        auto& asked = linkDecks[(size_t) leader];
+        const auto ahead = asked.ahead.load (std::memory_order_relaxed);
+        const auto sessionBeats = asked.sessionBeats.load (std::memory_order_relaxed);
+        const auto agreed = std::abs (link.getTempo() - getEffectiveBpm (leader) * sessionBeats) < sameTempo * 2.0;
+
+        if (peers == 0)
+        {
+            if (std::abs (ahead) > 0.02 && ! asked.startOver.load (std::memory_order_relaxed))
+            {
+                link.shiftBeat (ahead * sessionBeats);
+
+                for (auto& deck : linkDecks)
+                    deck.startOver.store (true, std::memory_order_relaxed);
+            }
+        }
+        else if (agreed)
+        {
+            trim = 1.0 - juce::jlimit (-mostLinkPull, mostLinkPull, LinkSession::wrapped (ahead, 1.0) * linkPull);
+        }
+
+        linkDeckTempo = getEffectiveBpm (leader);
+    }
+
+    // The same for all of them, so that however far this has to go it leaves
+    // them as they were to one another.
+    for (auto& deck : decks)
+        deck->setRateTrim (deck->isPlaying() ? trim : 1.0);
+
+    linkLeader = leader;
+    linkSessionTempo = link.getTempo();
+}
+
 void AudioEngine::timerCallback()
 {
+    updateLink();
+
+    if (++timerTicks % ticksPerSweep != 0)
+        return;
+
     for (auto& deck : decks)
         deck->cleanUp();
 

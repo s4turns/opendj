@@ -192,6 +192,24 @@ if(OPENDJ_ONNXRUNTIME_ROOT AND EXISTS "${OPENDJ_ONNXRUNTIME_ROOT}/include/onnxru
     endfunction()
 endif()
 
+# Ableton Link shares tempo and beat with other applications on the network. It
+# is GPLv2 or later, so it can be part of this, and is nothing but headers. Its
+# own CMake file is passed over: it would build Link's examples and tests, and
+# set this project's C++ standard back to 17.
+option(OPENDJ_ENABLE_LINK "Share tempo with other applications through Ableton Link" ON)
+
+if(OPENDJ_ENABLE_LINK)
+    FetchContent_Declare(ableton_link
+        GIT_REPOSITORY https://github.com/Ableton/link.git
+        GIT_TAG        Link-4.1.1
+        GIT_SHALLOW    TRUE
+        SOURCE_SUBDIR  no-cmake-file-here)
+    FetchContent_MakeAvailable(ableton_link)
+
+    include("${ableton_link_SOURCE_DIR}/cmake_include/ConfigureAbletonLink.cmake")
+    ConfigureAbletonLink("${ableton_link_SOURCE_DIR}")
+endif()
+
 # projectM draws the MilkDrop visuals, both in the window and into the
 # broadcast. Optional in the same spirit as OpenVINO above: a build without it
 # is a complete DJ application that simply has no visualiser.
@@ -300,6 +318,7 @@ set(OPENDJ_ENGINE_SOURCES
     ${CMAKE_SOURCE_DIR}/src/core/AudioEngine.cpp
     ${CMAKE_SOURCE_DIR}/src/core/Deck.cpp
     ${CMAKE_SOURCE_DIR}/src/core/AutoMix.cpp
+    ${CMAKE_SOURCE_DIR}/src/core/LinkSession.cpp
     ${CMAKE_SOURCE_DIR}/src/core/MixPoints.cpp
     ${CMAKE_SOURCE_DIR}/src/core/MicInput.cpp
     ${CMAKE_SOURCE_DIR}/src/core/Mixer.cpp
@@ -343,7 +362,8 @@ set(OPENDJ_MACOS_APP_OPTIONS)
 if(APPLE)
     list(APPEND OPENDJ_MACOS_APP_OPTIONS
         MICROPHONE_PERMISSION_ENABLED TRUE
-        MICROPHONE_PERMISSION_TEXT "OpenDJ uses audio input for the microphone mixer and broadcasts.")
+        MICROPHONE_PERMISSION_TEXT "OpenDJ uses audio input for the microphone mixer and broadcasts."
+        PLIST_TO_MERGE "<plist><dict><key>NSLocalNetworkUsageDescription</key><string>OpenDJ uses the local network to share its tempo with other music applications through Ableton Link.</string></dict></plist>")
 endif()
 
 juce_add_gui_app(OpenDJ
@@ -429,6 +449,11 @@ endif()
 
 if(OPENDJ_HAVE_ONNXRUNTIME)
     opendj_use_onnxruntime(OpenDJ)
+endif()
+
+if(OPENDJ_ENABLE_LINK)
+    target_compile_definitions(OpenDJ PRIVATE OPENDJ_HAVE_LINK=1)
+    target_link_libraries(OpenDJ PRIVATE Ableton::Link)
 endif()
 
 if(OPENDJ_VISUALIZER_AVAILABLE)

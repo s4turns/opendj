@@ -305,6 +305,23 @@ so it has to be the same device the mic is on:
 - **Audio interfaces:** many have a loopback channel pair built in, which is the simplest way to
   get a mic and the computer's audio on one device.
 
+## Ableton Link
+
+**Link**, along the bottom, shares tempo and beat with anything else on the same network that has
+Ableton Link: Live, other DJ software, drum machines, apps on a phone. It is off until you press
+it, and the number on the button is how many others are there.
+
+- Move the tempo fader of the deck the room hears and everyone follows. When somebody else changes
+  the tempo, every playing deck follows them.
+- Alone, the beat is yours, and whoever joins lands on it. If others are already playing, the
+  first track you start is brought to their tempo and beat, unless it would have to be stretched
+  by more than 16%; then it plays at its own speed and nobody is moved.
+- With no other deck to follow, **Sync** follows the session.
+
+Your decks are kept on the beat by running them up to 1% fast or slow, which cannot be heard.
+Start and stop are not shared. On a Mac, the system asks once whether OpenDJ may use the local
+network.
+
 ## Previewing ahead
 
 **Preview** on a deck plays another part of its track in the headphones while the deck itself plays

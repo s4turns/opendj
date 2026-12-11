@@ -164,6 +164,13 @@ public:
     void setTempoRatio (double ratio);
     double getTempoRatio() const noexcept { return tempoRatio.load (std::memory_order_relaxed); }
 
+    /** A touch on the speed that is nobody's tempo: what keeps a deck in step
+        with a clock that is not the sound card's. 1 is none, and it goes no
+        further than 2% either way. Not shown anywhere, and not counted in the
+        tempo. */
+    void setRateTrim (double trim) { rateTrim.store (juce::jlimit (0.98, 1.02, trim), std::memory_order_relaxed); }
+    double getRateTrim() const noexcept { return rateTrim.load (std::memory_order_relaxed); }
+
     /** With key lock on, a tempo change goes through a time stretcher and the
         pitch stays where the record put it. It is bypassed while a hand is on
         the platter: a stretcher cannot follow a scratch, and nobody expects a
@@ -582,6 +589,7 @@ private:
 
     std::atomic<bool> playing { false };
     std::atomic<double> tempoRatio { 1.0 };
+    std::atomic<double> rateTrim { 1.0 };
     std::atomic<double> cuePointSeconds { 0.0 };
     std::atomic<double> positionSeconds { 0.0 };
     std::atomic<double> lengthSeconds { 0.0 };

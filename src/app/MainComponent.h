@@ -233,6 +233,7 @@ private:
     juce::TextButton streamButton { "Stream" };
     juce::TextButton rtmpButton { "RTMP" };
     juce::TextButton visualsButton { "Visuals" };
+    juce::TextButton linkButton { "Link" };
 
     /** A window of its own rather than a panel in this one, because a
         projector on a second screen is where the visuals belong, and the

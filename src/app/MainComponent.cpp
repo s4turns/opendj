@@ -305,6 +305,11 @@ MainComponent::MainComponent()
     statusLabel.setFont (juce::FontOptions (12.0f));
     addAndMakeVisible (statusLabel);
 
+    linkButton.setTooltip ("Ableton Link: share tempo and beat with other applications and devices on this network");
+    linkButton.onClick = [this] { dispatcher.dispatch ({ Action::linkToggle, 0, 0, 1.0f }); };
+    addChildComponent (linkButton);
+    linkButton.setVisible (LinkSession::isAvailable());
+
     loadKeyMap();
     addKeyListener (this);
     setWantsKeyboardFocus (true);
@@ -613,6 +618,20 @@ void MainComponent::timerCallback()
     visualsButton.setColour (juce::TextButton::buttonColourId,
                              visualizer.isRunning() ? juce::Colour (0xff8e44ad) : juce::Colour (0xff2c2c34));
 
+    {
+        const auto linked = engine.getLink().isEnabled();
+        const auto peers = engine.getLink().getNumPeers();
+
+        linkButton.setColour (juce::TextButton::buttonColourId,
+                              ! linked    ? juce::Colour (0xff2c2c34)
+                              : peers > 0 ? juce::Colour (0xff2e8b57) : juce::Colour (0xff4a5a50));
+        linkButton.setButtonText (peers > 0 ? "Link " + juce::String (peers) : juce::String ("Link"));
+
+        if (linked)
+            status << "  |  Link " << juce::String (engine.getLink().getTempo(), 1) << " BPM, "
+                   << (peers == 0 ? juce::String ("nobody else there") : juce::String (peers) + (peers == 1 ? " other" : " others"));
+    }
+
     if (const auto visualsStatus = visualizer.getStatusMessage(); visualsStatus.isNotEmpty())
         status << "  |  " << visualsStatus;
 
@@ -725,6 +744,7 @@ void MainComponent::restoreSettings()
         view->setKeyNotation (settings.camelotKeys);
 
     engine.setAutoGainEnabled (settings.autoGain);
+    engine.getLink().setEnabled (settings.link);
 
     updateRecordingTooltip();
 
@@ -785,6 +805,7 @@ void MainComponent::saveSettings()
     state.waveformZoomSeconds = settings.waveformZoomSeconds;
     state.camelotKeys = settings.camelotKeys;
     state.autoGain = engine.isAutoGainEnabled();
+    state.link = engine.getLink().isEnabled();
 
     if (masterFxView != nullptr)
         state.vstPluginDirectory = masterFxView->getPluginDirectory();
@@ -1748,6 +1769,13 @@ void MainComponent::resized()
     visualsButton.setBounds (footer.removeFromLeft (80));
     footer.removeFromLeft (6);
     midiSettingsButton.setBounds (footer.removeFromLeft (94));
+
+    if (linkButton.isVisible())
+    {
+        footer.removeFromLeft (6);
+        linkButton.setBounds (footer.removeFromLeft (64));
+    }
+
     footer.removeFromLeft (12);
     statusLabel.setBounds (footer);
 

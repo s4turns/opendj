@@ -81,8 +81,10 @@ DeckComponent::DeckComponent (AudioEngine& engineToUse, int deckIndex, const juc
 
     syncButton.onClick = [this]
     {
-        // With two decks the other one is always the leader.
-        if (engine.syncDeck (index, 1 - index))
+        // With two decks the other one is always the leader, unless it has
+        // nothing playing and another application does.
+        if ((engine.findSyncLeader (index) < 0 && engine.syncDeckToLink (index))
+            || engine.syncDeck (index, 1 - index))
             updateTempoReadout();
     };
     addAndMakeVisible (syncButton);
@@ -617,7 +619,7 @@ void DeckComponent::refresh()
                           deck.isPlaying() ? accentColour.darker (0.4f) : juce::Colour (0xff2c2c34));
 
     syncButton.setEnabled (engine.getEffectiveBpm (index) > 0.0
-                           && engine.getEffectiveBpm (1 - index) > 0.0);
+                           && (engine.getEffectiveBpm (1 - index) > 0.0 || engine.getLink().getNumPeers() > 0));
 
     refreshLoopControls();
     refreshHotCues();

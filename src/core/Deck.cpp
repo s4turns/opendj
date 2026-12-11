@@ -1398,7 +1398,8 @@ void Deck::processBlock (juce::AudioBuffer<float>& destination)
     }
 
     const auto fileToDevice = track->sampleRate / deviceSampleRate;
-    const auto tempoRate = fileToDevice * tempoRatio.load (std::memory_order_relaxed);
+    const auto tempoRate = fileToDevice * tempoRatio.load (std::memory_order_relaxed)
+                         * rateTrim.load (std::memory_order_relaxed);
     double rate = tempoRate;
 
     if (scratching)
@@ -1857,7 +1858,8 @@ bool Deck::renderPreview (juce::AudioBuffer<float>& destination)
 
     previewGain.setTargetValue (wanted && ! moving ? trimGain.load (std::memory_order_relaxed) * getAutoGain() : 0.0f);
 
-    const auto rate = track->sampleRate / deviceSampleRate * tempoRatio.load (std::memory_order_relaxed);
+    const auto rate = track->sampleRate / deviceSampleRate * tempoRatio.load (std::memory_order_relaxed)
+                    * rateTrim.load (std::memory_order_relaxed);
     const float* source[2] = { track->audio.getReadPointer (0), track->audio.getReadPointer (1) };
     const auto outChannels = juce::jmin (2, destination.getNumChannels());
 

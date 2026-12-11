@@ -106,8 +106,13 @@ void ActionDispatcher::dispatch (const ActionMessage& message)
 
         case Action::deckSync:
             if (pressed)
+            {
+                // With no other deck to follow there may be another application.
                 if (const auto leader = engine.findSyncLeader (deckIndex); leader >= 0)
                     engine.syncDeck (deckIndex, leader);
+                else
+                    engine.syncDeckToLink (deckIndex);
+            }
             break;
 
         case Action::deckLoadSelected:
@@ -500,6 +505,11 @@ void ActionDispatcher::dispatch (const ActionMessage& message)
 
         case Action::auxGain:
             engine.getAux().setGain (message.value * 2.0f);
+            break;
+
+        case Action::linkToggle:
+            if (pressed)
+                engine.getLink().setEnabled (! engine.getLink().isEnabled());
             break;
 
         case Action::channelFilter:

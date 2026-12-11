@@ -351,6 +351,7 @@ juce::var SessionState::toVar() const
     root->setProperty ("waveform_zoom_seconds", waveformZoomSeconds);
     root->setProperty ("camelot_keys", camelotKeys);
     root->setProperty ("auto_gain", autoGain);
+    root->setProperty ("link", link);
 
     root->setProperty ("output_mode", opendj::toString (outputMode));
 
@@ -490,6 +491,7 @@ SessionState SessionState::fromVar (const juce::var& source)
 
     state.camelotKeys = flag (source, "camelot_keys", state.camelotKeys);
     state.autoGain = flag (source, "auto_gain", state.autoGain);
+    state.link = flag (source, "link", state.link);
 
     state.outputMode = outputModeFromString (text (source, "output_mode"));
 

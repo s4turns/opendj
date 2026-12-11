@@ -68,6 +68,10 @@ struct SessionState
         changes how every track in an existing set sounds. */
     bool autoGain = false;
 
+    /** In the Ableton Link session. Off to begin with: nothing should be on the
+        network without having been asked to be. */
+    bool link = false;
+
     /** Where the master and cue busses go. Separate pairs by default: a split
         turns the master mono and puts it in one speaker, which nobody should
         get without having asked for it. */

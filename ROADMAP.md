@@ -61,6 +61,7 @@ that was listed after it except video.
 | Stem separation | ✅ | `src/analysis/StemSeparator.*`, `StemDsp.*`, a knob per stem |
 | Stem pads, an effect on one stem, preparing ahead (#22) | 🚧 | `Deck::setStemFxEnabled` and friends, `src/ui/StemPrepareMenu.h`. Tested with hand-built stems and a stand-in separator; not yet run with a real separation model |
 | MIDI learn (#19) | 🚧 | `src/control/MidiLearn.*`, in the Controller panel. Tested with messages fed in where a device delivers them; not yet on a controller |
+| Ableton Link (#29) | 🚧 | `src/core/LinkSession.*`, `AudioEngine::updateLink`. Two engines find each other and keep tempo and beat over the network. Not yet tried with another application |
 | Sandbox preview (#26) | ✅ | `Deck::startPreview`, `Deck::renderPreview`: a second playhead on the cue bus alone. The master is the same to the sample with one running. Not yet heard on real headphones |
 | Keyboard shortcuts of your own (#27) | ✅ | `src/control/KeyMap.*`, `src/ui/KeyboardSetupComponent.*`: any key on any action a button can do |
 | Controllers beyond the DJ-202 (#4) | 🚧 | Seven mappings in `mappings/`, translated from Mixxx's by `scripts/import-mixxx-mapping.py`. Tested by reading them back, not yet on any of the hardware. See Controllers below |
@@ -119,7 +120,7 @@ Some of it is partly there already: pitch bend through the jog wheel's nudge.
 | Library import and metadata (#23) | iTunes and Music and Serato libraries; a tag editor; cover art. rekordbox collections import from their XML (`src/library/RekordboxImport.*`), with grids, hot cues, playlists, colours, ratings and comments, which the library now keeps |
 | Sandbox (#26) | Done: Preview on each deck, in step with it when quantize is on. It does not go through key lock |
 | Keyboard mapper (#27) | Done: the Keyboard tab behind the Controller button, saved in `keyboard.json` |
-| Ableton Link (#29) | Tempo shared with other applications and devices |
+| Ableton Link (#29) | Done: tempo and beat, both ways. Tested between two engines over the network, not yet with Live or anything else |
 | Timecode vinyl (#30) | Decks driven by real turntables or CDJs |
 
 ### Large, or not only up to us

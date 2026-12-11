@@ -12,6 +12,7 @@
 #include "analysis/StemQueue.h"
 #include "analysis/StemSeparator.h"
 #include "core/Deck.h"
+#include "core/LinkSession.h"
 #include "core/MicInput.h"
 #include "core/Mixer.h"
 #include "core/OutputRouter.h"
@@ -201,6 +202,28 @@ public:
         the feature: the answer is the deck that is playing, has a grid, and is
         nearest, which is what somebody pressing sync means by "the other one". */
     int findSyncLeader (int followerIndex) const;
+
+    /** The tempo and beat shared with other applications through Ableton Link.
+
+        While it is on, the deck the room hears and the session are kept at one
+        tempo, whichever of the two it was that moved. Alone in the session, the
+        session's beat is laid on the deck's, so that whoever joins lands on it.
+        With others in it theirs is left be, and the decks are kept on it
+        instead, by running them a shade fast or slow. */
+    LinkSession& getLink() noexcept { return link; }
+
+    /** Matches a deck to the Link session: its tempo, and if it is playing, its
+        beat. False with nobody else in the session or no beat grid, and with
+        `maxStretch`, when the match would stretch it further than that. */
+    bool syncDeckToLink (int deckIndex, double maxStretch = 0.0);
+
+    /** Keeps the decks and the Link session together. The engine's timer calls
+        it, ten times a second. Message thread. */
+    void updateLink();
+
+    /** How far a first track will be stretched to start at the tempo of a
+        session it finds others in. Further than this, it starts at its own. */
+    static constexpr double mostLinkStretch = 0.16;
 
     /** Levels every deck's track by its measured loudness, or stops doing so. */
     void setAutoGainEnabled (bool shouldLevel);
@@ -399,6 +422,34 @@ private:
     Broadcaster broadcaster;
     RtmpBroadcaster rtmpBroadcaster;
     Visualizer visualizer;
+
+    LinkSession link;
+
+    /** What the audio thread needs to say where a deck is against the Link
+        session, and what it says. It cannot read an analysis for itself. */
+    struct LinkDeck
+    {
+        std::atomic<double> beatSeconds { 0.0 };        // 0 with no grid
+        std::atomic<double> firstBeatSeconds { 0.0 };
+        std::atomic<double> sessionBeats { 1.0 };       // of the session's, to one of the deck's
+        std::atomic<double> ahead { 0.0 };              // answered: beats ahead of the session
+        std::atomic<bool> startOver { true };           // the answer so far means nothing any more
+    };
+
+    std::array<LinkDeck, numDecks> linkDecks;
+
+    /** Fills in the questions, and the audio thread the answers. */
+    void describeDecksToLink (double sessionTempo);
+    void measureAgainstLink (int numSamples) noexcept;
+
+    // As they were at the last look, to tell which of the two has moved.
+    int linkLeader = -1;
+    double linkSessionTempo = 0.0;
+    double linkDeckTempo = 0.0;
+
+    double preparedSampleRate = 44100.0;
+    std::atomic<double> outputLatencySeconds { 0.0 };
+    int timerTicks = 0;
 
     std::array<std::atomic<double>, numDecks> echoBeats {};
 

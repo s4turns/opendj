@@ -39,6 +39,7 @@ namespace
         state.waveformZoomSeconds = 8.0;
         state.camelotKeys = true;
         state.autoGain = true;
+        state.link = true;
 
         state.samplerGain = 0.55f;
         state.samplerCue = true;
@@ -109,6 +110,7 @@ namespace
         REQUIRE_THAT (a.waveformZoomSeconds, WithinAbs (b.waveformZoomSeconds, 1.0e-9));
         REQUIRE (a.camelotKeys == b.camelotKeys);
         REQUIRE (a.autoGain == b.autoGain);
+        REQUIRE (a.link == b.link);
         REQUIRE_THAT (a.samplerGain, WithinAbs (b.samplerGain, 1.0e-4f));
         REQUIRE (a.samplerCue == b.samplerCue);
         REQUIRE (a.samplerFiles == b.samplerFiles);

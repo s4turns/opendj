@@ -47,6 +47,7 @@ target_sources(opendj-tests PRIVATE
     StemQueue_test.cpp
     WaveformMath_test.cpp
     StemDsp_test.cpp
+    LinkSession_test.cpp
     OwnedProcess_test.cpp
     Library_test.cpp
     RekordboxImport_test.cpp
@@ -75,6 +76,11 @@ endif()
 
 if(OPENDJ_HAVE_ONNXRUNTIME)
     opendj_use_onnxruntime(opendj-tests)
+endif()
+
+if(OPENDJ_ENABLE_LINK)
+    target_compile_definitions(opendj-tests PRIVATE OPENDJ_HAVE_LINK=1)
+    target_link_libraries(opendj-tests PRIVATE Ableton::Link)
 endif()
 
 if(OPENDJ_VISUALIZER_AVAILABLE)

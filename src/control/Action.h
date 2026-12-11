@@ -182,6 +182,8 @@ enum class Action
     auxToggle,          ///< press turns the aux on or off
     auxGain,            ///< the aux's level; 0.5 is unity, 1 about +6 dB
 
+    linkToggle,         ///< press joins or leaves the Ableton Link session
+
     // Track browser. deck and slot are unused.
     browseScroll,       ///< value is signed rows to move the selection, not normalised
 
