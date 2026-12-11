@@ -514,6 +514,55 @@ if(UNIX AND NOT APPLE)
     install(FILES packaging/opendj.svg
             DESTINATION "${CMAKE_INSTALL_DATADIR}/icons/hicolor/scalable/apps"
             COMPONENT opendj)
+
+    # -----------------------------------------------------------------------
+    # Packaging: `cpack -G RPM` in the build folder, which is what
+    # scripts/package-fedora.sh does. Only the opendj component goes in, for
+    # the same reason the install above names it: JUCE's own install rules
+    # would otherwise put its CMake package and build tool in too.
+    # -----------------------------------------------------------------------
+    set(CPACK_PACKAGE_NAME "opendj")
+    set(CPACK_PACKAGE_VENDOR "OpenDJ")
+    set(CPACK_PACKAGE_CONTACT "OpenDJ <https://github.com/s4turns/opendj>")
+    set(CPACK_PACKAGE_DESCRIPTION_SUMMARY "${PROJECT_DESCRIPTION}")
+    set(CPACK_PACKAGE_HOMEPAGE_URL "https://github.com/s4turns/opendj")
+    set(CPACK_RESOURCE_FILE_LICENSE "${CMAKE_SOURCE_DIR}/LICENSE")
+    set(CPACK_PACKAGING_INSTALL_PREFIX "/usr")
+    # A one-package build ignores the component list and packs everything,
+    # so it has to be a component build that puts its one component in one
+    # package under the plain name.
+    set(CPACK_COMPONENTS_ALL opendj)
+    set(CPACK_RPM_COMPONENT_INSTALL ON)
+    set(CPACK_COMPONENTS_GROUPING ALL_COMPONENTS_IN_ONE)
+    set(CPACK_STRIP_FILES ON)
+
+    set(CPACK_RPM_PACKAGE_LICENSE "GPL-3.0-or-later")
+    set(CPACK_RPM_PACKAGE_GROUP "Applications/Multimedia")
+    set(CPACK_RPM_PACKAGE_URL "${CPACK_PACKAGE_HOMEPAGE_URL}")
+    set(CPACK_RPM_PACKAGE_DESCRIPTION
+        "Free and open source DJ software: decks with time stretching and key lock, \
+a mixer with EQ and effects, beat matching, a library, controller mappings, \
+recording and broadcasting.")
+    set(CPACK_RPM_PACKAGE_RELEASE "1")
+    set(CPACK_RPM_PACKAGE_RELEASE_DIST ON)
+    set(CPACK_RPM_FILE_NAME RPM-DEFAULT)
+    # rpmbuild finds what the binary links, but JUCE opens X11 and its
+    # extensions with dlopen, so those have to be named. JACK is dlopen'd too
+    # and is optional: without it the program falls back to ALSA.
+    set(CPACK_RPM_PACKAGE_AUTOREQ ON)
+    set(CPACK_RPM_PACKAGE_REQUIRES
+        "libX11, libXext, libXinerama, libXrandr, libXcursor, libXcomposite, alsa-lib, freetype, fontconfig, hicolor-icon-theme")
+    set(CPACK_RPM_PACKAGE_SUGGESTS "pipewire-jack-audio-connection-kit, ffmpeg")
+    # Directories every Fedora system already owns, which the package must not
+    # claim as its own or it conflicts with filesystem and hicolor-icon-theme.
+    set(CPACK_RPM_EXCLUDE_FROM_AUTO_FILELIST_ADDITION
+        /usr/share/applications
+        /usr/share/icons
+        /usr/share/icons/hicolor
+        /usr/share/icons/hicolor/scalable
+        /usr/share/icons/hicolor/scalable/apps)
+
+    include(CPack)
 endif()
 
 if(OPENDJ_BUILD_TESTS)

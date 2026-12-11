@@ -398,6 +398,27 @@ file is never changed. Learning over a control that already does something repla
 back the last one. Delete your copy to go back to the shipped mapping. With no mapping chosen, the first
 control you learn starts a new one named after the controller.
 
+## Installing a release
+
+Each release comes ready built for three systems:
+
+- **Windows** (64-bit, 10 or 11): `OpenDJ-<version>-windows-x64.zip`. Unzip it anywhere and
+  run `OpenDJ.exe`; nothing needs installing. The build is not code signed, so the first time
+  Windows may say it protected the PC: choose **More info**, then **Run anyway**.
+- **Fedora**: `opendj-<version>-1.fc<N>.x86_64.rpm`, built for the Fedora release in its name.
+  Install it with `sudo dnf install ./opendj-*.rpm`, which brings in what it needs too.
+- **macOS** (12.6 or newer, Apple Silicon and Intel): `OpenDJ-<version>-macos-universal.dmg`.
+  Drag OpenDJ into Applications. The app is not notarized, so the first launch has to be
+  approved: Control-click it, choose **Open**, then **Open** again.
+
+The controller mappings are included. The MilkDrop presets and the stem separation model are
+not; fetch them as described under [Building](#building) for your system.
+
+Each package is made by one script, which builds in Release first:
+`pwsh scripts/package-windows.ps1`, `scripts/package-fedora.sh` (on Fedora, or with
+`--container` anywhere with Docker or Podman) and `scripts/package-macos.sh`. They leave their
+files, with SHA-256 checksums, in `dist/`.
+
 ## Building
 
 You need a C++20 compiler, CMake 3.22 or newer, and git. JUCE and Catch2 are fetched into
