@@ -103,7 +103,7 @@ sudo=""
 echo "Installing build dependencies..."
 $sudo dnf install -y --setopt=install_weak_deps=False \
     gcc-c++ cmake ninja-build git pkgconf-pkg-config rpm-build \
-    alsa-lib-devel pipewire-jack-audio-connection-kit-devel sqlite-devel \
+    alsa-lib-devel pipewire-jack-audio-connection-kit-devel sqlite-devel libcurl-devel \
     freetype-devel fontconfig-devel \
     libX11-devel libXext-devel libXinerama-devel \
     libXrandr-devel libXcursor-devel libXcomposite-devel \

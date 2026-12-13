@@ -402,8 +402,8 @@ choice is remembered.
 
 The audio device you picked, the master and headphone levels, the crossfader curve and which
 channels answer to it, the tempo fader ranges, which decks are on screen, your sampler pads,
-and the window's size and position. They live in `settings.json` beside the library database,
-as plain JSON you can edit.
+the window's size and position, and where tracks from the Internet Archive go. They live in
+`settings.json` beside the library database, as plain JSON you can edit.
 
 The decks themselves are deliberately not restored, and neither are the channel faders. Starting
 quiet, with nothing playing, is the only safe way for a DJ application to open.
@@ -450,6 +450,36 @@ The cover of the track on a deck is on its platter: the one in an MP3 or FLAC, o
 
 Tempo detection was checked against 60 tracks from a 13,000 track techno collection, and agrees
 with Mixxx on 57 of them; [ROADMAP.md](ROADMAP.md) has the detail and the method.
+
+### Music from the Internet Archive
+
+The **Internet Archive** tab beside Library and Playlists searches the
+[Internet Archive](https://archive.org)'s audio: netlabel releases, live recordings, old 78s,
+anything people have given it. Type a few words and press Return. Pick an item to see its tracks
+and its licence, then double-click a track, or press **Load**, to put it on a deck that is not
+playing. **Download** only fetches it.
+
+Fetched tracks are kept, in `Music/OpenDJ/Internet Archive` unless **Folder...** says somewhere
+else, one folder per item. That folder joins the library the first time, so a track is analysed,
+found by search and loaded from there like any other, with or without the network. A track
+already there is not fetched again. Each arrives under a temporary name and takes its own only
+once it is whole, so a lost connection never leaves half a track behind.
+
+Of the copies the Archive keeps of a track, the one it was given is fetched when a deck can play
+it, often FLAC, and otherwise its best MP3 or Ogg. Tracks longer than an hour are not offered,
+since a deck cannot load them.
+
+**Whether you may play a track to an audience is up to you.** **Only with a licence**, on by
+default, shows only items that name one, such as Creative Commons; the licence is beside every
+item, with a link to its text. Many forbid commercial use (NC), which rules out a paid gig, or
+changes (ND), which may rule out mixing. An item that names no licence is marked so. The
+Archive's own [terms](https://archive.org/about/terms.php) apply as well.
+
+Nothing is sent to the Archive until you search. Then it is sent what you typed and which items
+and tracks you open, with `OpenDJ` and its version as the program's name, as the Archive asks of
+programs. If it asks for a pause, the tab says so rather than asking again.
+
+The other services asked for in issue 31 are not here, and [ROADMAP.md](ROADMAP.md) says why.
 
 ## Recording a set
 
@@ -556,7 +586,7 @@ On **Fedora** the dependencies are:
 ```
 sudo dnf install -y \
     gcc-c++ cmake ninja-build git pkgconf-pkg-config \
-    alsa-lib-devel pipewire-jack-audio-connection-kit-devel sqlite-devel \
+    alsa-lib-devel pipewire-jack-audio-connection-kit-devel sqlite-devel libcurl-devel \
     freetype-devel fontconfig-devel \
     libX11-devel libXext-devel libXinerama-devel \
     libXrandr-devel libXcursor-devel libXcomposite-devel \

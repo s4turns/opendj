@@ -136,6 +136,10 @@ struct SessionState
     /** Where to look for VST3 plugins. When empty, no plugins are scanned. */
     juce::String vstPluginDirectory;
 
+    /** Where tracks fetched from the Internet Archive are kept. Empty for the
+        usual place, in the music folder. */
+    juce::String archiveFolder;
+
     /** The mic's level, talkover and where it is heard. Whether it is on is
         deliberately not kept: an open mic in front of the speakers howls, and
         nobody should get that from opening the application. */

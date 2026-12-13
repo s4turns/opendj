@@ -29,6 +29,7 @@
 #include "ui/MicComponent.h"
 #include "ui/NowPlayingOverlay.h"
 #include "ui/PlaylistComponent.h"
+#include "ui/ArchiveComponent.h"
 #include "core/AutoMix.h"
 #include "ui/VisualizerComponent.h"
 
@@ -215,6 +216,7 @@ private:
     std::unique_ptr<BeatMatchComponent> beatStrip;
     std::unique_ptr<BrowserComponent> browser;
     std::unique_ptr<PlaylistComponent> playlistView;
+    std::unique_ptr<ArchiveComponent> archiveView;
 
     /** The library and the playlists as two tabs in the browser's place.
         Declared after what it shows, so it is gone first. */

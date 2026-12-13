@@ -73,6 +73,10 @@ public:
         means nothing is playing, and the colours go. */
     void setHarmonicReference (const MusicalKey& key);
 
+    /** The library's folders were changed from elsewhere, such as the
+        Internet Archive tab adding its own, so the list is read again. */
+    void foldersChanged() { refreshFolders(); }
+
     void paint (juce::Graphics& g) override;
     void resized() override;
 

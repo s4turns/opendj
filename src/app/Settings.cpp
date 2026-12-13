@@ -450,6 +450,9 @@ juce::var SessionState::toVar() const
     if (vstPluginDirectory.isNotEmpty())
         root->setProperty ("vst_plugin_directory", vstPluginDirectory);
 
+    if (archiveFolder.isNotEmpty())
+        root->setProperty ("archive_folder", archiveFolder);
+
     root->setProperty ("sampler_gain", samplerGain);
     root->setProperty ("sampler_cue", samplerCue);
     root->setProperty ("sampler_files", files);
@@ -630,6 +633,11 @@ SessionState SessionState::fromVar (const juce::var& source)
     }
 
     state.vstPluginDirectory = text (source, "vst_plugin_directory");
+
+    // Only a full path: anything else would be taken from wherever the
+    // application happened to be started.
+    if (const auto folder = text (source, "archive_folder"); juce::File::isAbsolutePath (folder))
+        state.archiveFolder = folder;
 
     state.samplerGain = (float) number (source, "sampler_gain", state.samplerGain, 0.0, 1.0);
     state.samplerCue = flag (source, "sampler_cue", state.samplerCue);

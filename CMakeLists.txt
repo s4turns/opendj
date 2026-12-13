@@ -316,6 +316,8 @@ endif()
 # drift apart. Nothing in here includes a UI header.
 set(OPENDJ_ENGINE_SOURCES
     ${CMAKE_SOURCE_DIR}/src/core/AudioEngine.cpp
+    ${CMAKE_SOURCE_DIR}/src/online/ArchiveCatalogue.cpp
+    ${CMAKE_SOURCE_DIR}/src/online/ArchiveClient.cpp
     ${CMAKE_SOURCE_DIR}/src/core/Deck.cpp
     ${CMAKE_SOURCE_DIR}/src/core/AutoMix.cpp
     ${CMAKE_SOURCE_DIR}/src/core/LinkSession.cpp
@@ -392,7 +394,7 @@ juce_add_gui_app(OpenDJ
     # from these: an .ico on Windows, an .icns in a macOS bundle.
     ICON_BIG      ${CMAKE_SOURCE_DIR}/images/icon.png
     ICON_SMALL    ${CMAKE_SOURCE_DIR}/images/icon-256.png
-    NEEDS_CURL    FALSE
+    NEEDS_CURL    TRUE
     ${OPENDJ_MACOS_APP_OPTIONS})
 
 if(APPLE)
@@ -414,6 +416,7 @@ target_sources(OpenDJ PRIVATE
     src/ui/KeyboardSetupComponent.cpp
     src/ui/LightsComponent.cpp
     src/ui/TimecodeSetupComponent.cpp
+    src/ui/ArchiveComponent.cpp
     src/ui/MidiSetupComponent.cpp
     src/ui/PlatterComponent.cpp
     src/ui/WaveformComponent.cpp
@@ -427,9 +430,17 @@ target_sources(OpenDJ PRIVATE
 
 target_include_directories(OpenDJ PRIVATE src)
 
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    target_link_options(OpenDJ PRIVATE "LINKER:--as-needed")
+endif()
+
+# HTTPS for the Internet Archive tab. On Linux that is libcurl, loaded the
+# first time it is wanted, so OpenDJ still starts on a system without it and
+# only that tab says so. --as-needed keeps the linker from making it a hard
+# dependency all the same. NEEDS_CURL above sets JUCE_USE_CURL itself.
 target_compile_definitions(OpenDJ PRIVATE
     JUCE_WEB_BROWSER=0
-    JUCE_USE_CURL=0
+    JUCE_LOAD_CURL_SYMBOLS_LAZILY=1
     JUCE_STRICT_REFCOUNTEDPOINTER=1
     # VST3 effects in the master FX slots. JUCE carries the VST3 SDK itself,
     # so this needs nothing installed.
@@ -597,7 +608,7 @@ recording and broadcasting.")
     # and is optional: without it the program falls back to ALSA.
     set(CPACK_RPM_PACKAGE_AUTOREQ ON)
     set(CPACK_RPM_PACKAGE_REQUIRES
-        "libX11, libXext, libXinerama, libXrandr, libXcursor, libXcomposite, alsa-lib, freetype, fontconfig, hicolor-icon-theme")
+        "libX11, libXext, libXinerama, libXrandr, libXcursor, libXcomposite, alsa-lib, freetype, fontconfig, hicolor-icon-theme, libcurl.so.4()(64bit)")
     set(CPACK_RPM_PACKAGE_SUGGESTS "pipewire-jack-audio-connection-kit, ffmpeg")
     # Directories every Fedora system already owns, which the package must not
     # claim as its own or it conflicts with filesystem and hicolor-icon-theme.

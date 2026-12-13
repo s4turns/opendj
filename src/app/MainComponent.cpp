@@ -15,6 +15,7 @@
 #include "ui/TimecodeSetupComponent.h"
 #include "ui/MidiSetupComponent.h"
 
+#include <algorithm>
 #include <iostream>
 
 namespace opendj
@@ -193,6 +194,23 @@ MainComponent::MainComponent()
 
     browser->onPlaylistsChanged = [this] { playlistView->refresh(); };
 
+    archiveView = std::make_unique<ArchiveComponent>();
+    archiveView->setFolder (juce::File::isAbsolutePath (settings.archiveFolder) ? juce::File (settings.archiveFolder)
+                                                                               : juce::File());
+    archiveView->onLoad = [this] (const juce::File& file) { loadOntoDeck (file, -1); };
+    archiveView->onFolderChanged = [this] (const juce::File& folder) { settings.archiveFolder = folder.getFullPathName(); };
+    archiveView->onDownloaded = [this] (const juce::File& folder)
+    {
+        // The folder joins the library the first time, and the new track is
+        // found and analysed like any other.
+        const auto folders = library.getFolders();
+
+        if (std::find (folders.begin(), folders.end(), folder) == folders.end() && library.addFolder (folder))
+            browser->foldersChanged();
+
+        scanner.start();
+    };
+
     // Both lists offer the same thing the same way: through the dispatcher, like
     // anything else a person can do, so a controller's button means the same.
     StemPrepareMenu stemMenu;
@@ -251,6 +269,7 @@ MainComponent::MainComponent()
     browserTabs->setOutline (0);
     browserTabs->addTab ("Library", juce::Colour (0xff15151a), browser.get(), false);
     browserTabs->addTab ("Playlists", juce::Colour (0xff15151a), playlistView.get(), false);
+    browserTabs->addTab ("Internet Archive", juce::Colour (0xff15151a), archiveView.get(), false);
     addAndMakeVisible (*browserTabs);
 
     // The controller's browse encoder and load buttons reach the browser through
@@ -856,6 +875,8 @@ void MainComponent::saveSettings()
 
     if (masterFxView != nullptr)
         state.vstPluginDirectory = masterFxView->getPluginDirectory();
+
+    state.archiveFolder = settings.archiveFolder;
 
     state.writeTo (SessionState::defaultFile());
 
