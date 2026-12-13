@@ -748,23 +748,38 @@ ctest --test-dir build --output-on-failure
 The DJ-202 is a two-deck controller with a built-in four-channel USB audio interface, which
 maps directly onto OpenDJ's master-on-1-2 and cue-on-3-4 routing.
 
-Mapped so far: play, cue, sync, key lock, headphone cue, the tempo faders, trim, all three EQ
-bands, the channel faders, the crossfader, browse, load, shift, the platters in both scratch and nudge modes, and
-the eight pads per deck as hot cues. Shift plus a pad clears that hot cue. Touching the metal
-top of a platter halts playback and drives it from your hand at 33 1/3 rpm; moving the outer
-ring instead nudges the pitch and decays back to the fader.
+Mapped: play, cue, sync, key lock, headphone cue, the tempo faders, trim, all three EQ bands,
+the filter, the channel faders, the crossfader, browse, load, shift, DECK to reach decks C and D,
+FX1 and FX2 with the DEPTH knob as echo and reverb, the sampler row and its level, and the
+platters in both scratch and nudge modes. Touching the metal top of a platter halts playback and
+drives it from your hand at 33 1/3 rpm; moving the outer ring instead nudges the pitch and decays
+back to the fader.
 
-Not yet mapped: the deck-toggle button and decks 3 and 4, the effects section, the TR-S
-sequencer, slip and vinyl mode, and the pad modes past hot cue.
+The pads follow the mode the DJ-202 is in, which it reports itself:
 
-**One thing still needs checking against real hardware:** the tempo faders are mapped inverted,
-on the assumption the DJ-202 sends its highest value at the bottom of the throw. If yours reads
-backwards, set `"inverted": false` on the two tempo fader entries in the mapping file. The
-Controller panel's monitor shows the raw values, so it takes about ten seconds to confirm.
+| Mode | Button | Pads |
+|---|---|---|
+| Hot cue | HOT CUE | Eight hot cues; shift clears one |
+| Cue loop | SHIFT + HOT CUE | Held, two beats loop from the hot cue; an empty pad sets it first |
+| Pitch play | HOT CUE twice | One hot cue at a pitch per pad. SHIFT + pad picks the cue, PARAM steps the range |
+| Loop | LOOP | 1 to 4: loops of 1, 2, 4 and 8 beats. 5 to 8: loop in, out, exit, reloop |
+| Roll | SHIFT + LOOP | 1 to 4: rolls of 1, 1/2, 1/4 and 1/8 of a beat while held |
+| Sampler | SAMPLER | The eight sampler slots; shift stops one |
+| Slicer | SHIFT + SAMPLER | Held, a pad repeats its beat of the eight around the playhead, and letting go lands in time |
+| Slicer loop | SAMPLER twice | Those eight beats loop, and a pad jumps to its beat |
+
+PARAM - and + beside the pads move a loop in the loop modes and jump four beats in the hot cue
+modes; with shift they halve and double the loop, or the jump. All of it was pressed on a DJ-202.
+
+Not mapped: the TR-S sequencer, which runs inside the DJ-202 and sends nothing for the computer
+to follow, and FX3 and FX ON/TAP, which OpenDJ's mixer has nothing to send to.
 
 Set the unit's USB mode to match your platform. On Windows use **Vendor** mode with Roland's
-driver installed, which gives you ASIO. On Linux use **Generic** mode, which is USB class
-compliant and works with ALSA and JACK with no driver at all.
+driver installed, which gives you ASIO. On Linux and on macOS use **Generic** mode, which is USB
+class compliant and needs no driver; in Vendor mode, without Roland's driver, a Mac sees neither
+its MIDI nor its audio. To change it, hold the right-hand **LOAD** while plugging the USB cable
+in, until START/STOP blinks; press **pad 1 of the right deck**, turn the selector to Generic,
+press **START/STOP**, then unplug it and plug it in again (Roland's manual, p. 15).
 
 The control assignments were derived from Roland's MIDI implementation chart and cross
 checked against the [Mixxx community mappings](https://github.com/mixxxdj/mixxx/wiki/Roland-Dj-202)

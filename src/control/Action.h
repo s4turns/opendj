@@ -94,8 +94,9 @@ enum class Action
 
     /** Which mode a controller's pads are in, as the controller reports it:
         the value is the code it sent, over 127. Stored per deck and read by
-        padLoop, the way channelFxSelect is read by channelFxDepth; nothing in
-        the engine changes. */
+        padLoop, padSample, padParam and the hot cue pads, the way
+        channelFxSelect is read by channelFxDepth. Changing to the slicer's
+        loop mode sets that loop, and leaving it takes it away again. */
     padMode,
 
     /** Pads 1 to 4 of a loop section whose meaning depends on padMode: a loop
@@ -103,6 +104,23 @@ enum class Action
         a beat for as long as the pad is held in roll mode. slot picks the pad,
         0 to 3. */
     padLoop,
+
+    /** Pads 1 to 8 of a sampler section whose meaning depends on padMode: the
+        sampler's pads, shift stopping one, or in slicer mode a slice of the
+        playing track. The DJ-202's slicer modes send the sampler's notes, so
+        only the mode tells them apart. slot picks the pad, 0 to 7. */
+    padSample,
+
+    /** The PARAM - and + buttons beside a mode's pads, whose meaning depends
+        on padMode: moving a loop in loop and roll modes, a beat jump in the
+        hot cue modes, the range of pitch play in pitch play. slot 0 is -, 1
+        is +. */
+    padParam,
+
+    /** The same buttons with shift held, which the DJ-202 sends as notes of
+        their own: a loop halved or doubled, or the beat jump made shorter or
+        longer. slot 0 is -, 1 is +. */
+    padParamShift,
 
     // Loops. slot is an index into the beat lengths in loopBeatsForSlot().
     loopIn,

@@ -511,7 +511,8 @@ TEST_CASE ("the shipped DJ-202 mapping reaches the pad modes", "[midi][mapping][
         struct Expected { int status, number; Action action; int deck, slot; };
 
         // Every pad channel, deck toggled or not: the mode note, loop and roll
-        // pads 1 to 4, exit and reloop, and sampler mode's pads and their stops.
+        // pads 1 to 4, exit and reloop, sampler mode's pads, which slice in the
+        // slicer modes, and their stops, and the PARAM buttons of each mode.
         const Expected expected[]
         {
             { 0x94, 0x00, Action::padMode,        0, 0 },
@@ -521,10 +522,15 @@ TEST_CASE ("the shipped DJ-202 mapping reaches the pad modes", "[midi][mapping][
             { 0x95, 0x14, Action::padLoop,        1, 3 },
             { 0x94, 0x17, Action::loopToggle,     0, 0 },
             { 0x97, 0x18, Action::loopReloop,     1, 0 },
-            { 0x94, 0x21, Action::samplerTrigger, 0, 0 },
-            { 0x95, 0x28, Action::samplerTrigger, 1, 7 },
+            { 0x94, 0x21, Action::padSample,      0, 0 },
+            { 0x95, 0x28, Action::padSample,      1, 7 },
+            { 0x96, 0x24, Action::padSample,      0, 3 },
             { 0x96, 0x29, Action::samplerStop,    0, 0 },
             { 0x97, 0x30, Action::samplerStop,    1, 7 },
+            { 0x94, 0x41, Action::padParam,       0, 0 },
+            { 0x95, 0x44, Action::padParam,       1, 1 },
+            { 0x96, 0x49, Action::padParamShift,  0, 0 },
+            { 0x97, 0x4C, Action::padParamShift,  1, 1 },
         };
 
         for (const auto& e : expected)

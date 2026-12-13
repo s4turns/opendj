@@ -348,6 +348,30 @@ public:
         without losing the mix. */
     bool beginLoopRoll (double beats);
     void endLoopRoll();
+
+    /** A loop of a given number of beats from a given point, rather than from
+        the beat behind the playhead: cue loop starts one on a hot cue, and the
+        slicer's loop is the window of beats it is cutting up. Leaves the
+        playhead alone. False without a beat grid to measure the beats by. */
+    bool setLoopFrom (double startSeconds, double beats);
+
+    /** A roll somewhere else in the track: repeats `beats` from
+        `loopStartSeconds` with the playhead put at `jumpToSeconds`, while the
+        track runs on underneath exactly as it does under any roll, and
+        endLoopRoll() lands on it. Called again while the roll is held, it moves
+        the roll and keeps the track running underneath, so a run of slicer
+        pads lands where the first one would have. Only on a playing deck,
+        since a stopped one has no music running underneath to come back to. */
+    bool beginSliceRoll (double loopStartSeconds, double beats, double jumpToSeconds);
+
+    /** Where the window of `beatsPerWindow` beats around a time starts, the
+        windows counted from the grid's downbeat so they fall on bars and
+        phrases. Negative without a beat grid. */
+    double getSliceWindowStart (double seconds, int beatsPerWindow) const;
+
+    /** Where the track is on its own timeline: under a roll or slip, where it
+        would have been, which is what the slicer cuts from. */
+    double getTimelineSeconds() const noexcept;
     bool isLoopRolling() const noexcept { return rollActive.load (std::memory_order_relaxed); }
 
     //==========================================================================
@@ -626,6 +650,9 @@ private:
 
     // Seek requests cross to the audio thread as one atomic; negative means none.
     std::atomic<double> pendingSeekSeconds { -1.0 };
+    // Set with a seek that should leave the track running underneath, as a
+    // slice roll's jump does, rather than cancel it as a seek by hand does.
+    std::atomic<bool> pendingSeekKeepsShadow { false };
 
     // True while the cue button is previewing, so releasing it stops playback.
     std::atomic<bool> previewingFromCue { false };

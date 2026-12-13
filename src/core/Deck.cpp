@@ -541,6 +541,7 @@ void Deck::publish (std::unique_ptr<Track> newTrack)
     lengthSeconds.store (seconds, std::memory_order_relaxed);
     cuePointSeconds.store (0.0, std::memory_order_relaxed);
     positionSeconds.store (0.0, std::memory_order_relaxed);
+    pendingSeekKeepsShadow.store (false, std::memory_order_relaxed);
     pendingSeekSeconds.store (0.0, std::memory_order_relaxed);
 
     activeTrack.store (raw, std::memory_order_release);
@@ -746,8 +747,9 @@ void Deck::cueReleased()
 void Deck::seekToSeconds (double seconds)
 {
     const auto length = getLengthSeconds();
+    pendingSeekKeepsShadow.store (false, std::memory_order_relaxed);   // a seek by hand
     pendingSeekSeconds.store (juce::jlimit (0.0, juce::jmax (0.0, length), seconds),
-                              std::memory_order_relaxed);
+                              std::memory_order_release);
 }
 
 void Deck::seekToFraction (double proportion)
@@ -1169,6 +1171,59 @@ bool Deck::beginLoopRoll (double beats)
     return true;
 }
 
+bool Deck::setLoopFrom (double startSeconds, double beats)
+{
+    if (! isLoaded() || beats <= 0.0 || startSeconds < 0.0)
+        return false;
+
+    const auto analysis = getAnalysis();
+
+    if (analysis == nullptr || ! analysis->hasTempo())
+        return false;
+
+    const auto length = beats * analysis->secondsPerBeat();
+
+    if (length < minimumLoopSeconds || startSeconds + length > getLengthSeconds())
+        return false;
+
+    loopStartSeconds.store (startSeconds, std::memory_order_relaxed);
+    loopEndSeconds.store (startSeconds + length, std::memory_order_relaxed);
+    loopBeats.store (beats, std::memory_order_relaxed);
+    loopEnabled.store (true, std::memory_order_relaxed);
+    return true;
+}
+
+bool Deck::beginSliceRoll (double loopStartSeconds, double beats, double jumpToSeconds)
+{
+    if (! isPlaying() || ! setLoopFrom (loopStartSeconds, beats))
+        return false;
+
+    // The flag before the seek, and released with it, so the audio thread
+    // cannot take this seek for one by hand and throw the shadow away.
+    pendingSeekKeepsShadow.store (true, std::memory_order_relaxed);
+    pendingSeekSeconds.store (juce::jlimit (0.0, getLengthSeconds(), jumpToSeconds), std::memory_order_release);
+    rollActive.store (true, std::memory_order_relaxed);
+    return true;
+}
+
+double Deck::getSliceWindowStart (double seconds, int beatsPerWindow) const
+{
+    const auto analysis = getAnalysis();
+
+    if (analysis == nullptr || ! analysis->hasTempo() || beatsPerWindow <= 0)
+        return -1.0;
+
+    const auto windowLength = beatsPerWindow * analysis->secondsPerBeat();
+    const auto windows = std::floor ((seconds - analysis->firstBeatSeconds) / windowLength);
+    return juce::jmax (0.0, analysis->firstBeatSeconds + windows * windowLength);
+}
+
+double Deck::getTimelineSeconds() const noexcept
+{
+    const auto shadow = getSlipPositionSeconds();
+    return shadow >= 0.0 ? shadow : getPositionSeconds();
+}
+
 void Deck::endLoopRoll()
 {
     if (! rollActive.exchange (false, std::memory_order_relaxed))
@@ -1410,12 +1465,27 @@ void Deck::processBlock (juce::AudioBuffer<float>& destination, const PlatterMot
 
     if (! fadingOut)
     {
-        if (const auto seek = pendingSeekSeconds.exchange (-1.0, std::memory_order_relaxed); seek >= 0.0)
+        if (const auto seek = pendingSeekSeconds.exchange (-1.0, std::memory_order_acquire); seek >= 0.0)
         {
+            if (pendingSeekKeepsShadow.exchange (false, std::memory_order_relaxed))
+            {
+                // A slice roll's jump. The track runs on underneath from where
+                // it was, so the shadow starts here, before the head moves, or
+                // carries on if a roll already had one going.
+                if (! slipValid)
+                {
+                    slipPosition = readPosition;
+                    slipValid = true;
+                }
+            }
+            else
+            {
+                slipValid = false;   // the head was moved by hand; the shadow is stale
+            }
+
             readPosition = seek * track->sampleRate;
             stretchPrimed = false;   // whatever the stretcher holds is from the old place
             scratchTargetValid = false;
-            slipValid = false;       // the head was moved by hand; the shadow is stale
         }
     }
 

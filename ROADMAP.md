@@ -85,11 +85,10 @@ that was listed after it except video.
 | --- | --- |
 | History and smart folders (#11) | The biggest gap left in the VirtualDJ comparison below. `tracks.last_played_at` exists but nothing writes it |
 | Hands-on checks of recent work | Stem pads and stem FX with a real separation model, MIDI learn on a real controller, the new effects and key tools heard in a set, auto gain across a real collection, the aux input with a real source. All are tested by measurement; none has been used in anger |
-| DJ-202 pad modes on the hardware, then the rest (#6) | Loop, roll and sampler modes are mapped from Mixxx's DJ-202 script and need pressing on the controller. Cue loop, pitch play, slicer, the parameter buttons and the TR-S sequencer are not mapped |
 | The controllers from Mixxx, on the hardware (#4) | None of the seven has been touched by anyone yet. Device name hints, tempo direction, platter feel and the lights all need someone with the controller |
 | More controllers (#4) | Next are the popular ones that live almost entirely in Mixxx's JavaScript and need translating by hand: Numark Mixtrack Platinum FX, Party Mix and DJ2GO2 Touch, Hercules Inpulse 500, Roland DJ-505, Denon MC7000, Pioneer DDJ-SB3. HID and bulk USB controllers, such as Traktor's S2 and S4, need a layer OpenDJ does not have |
 | Arch | `scripts/build.sh` knows the Arch packages but has never been run there |
-| macOS hardware coverage | Apple Silicon builds, tests and opens with CoreAudio. Intel hardware and the DJ-202 on macOS still need checking; see Platforms below |
+| macOS hardware coverage | Apple Silicon builds, tests and opens with CoreAudio. The DJ-202 works in its Generic USB mode, MIDI and audio both. Intel hardware still needs checking; see Platforms below |
 | Video (#8) | Designed in "Video and karaoke" below. Next is `PictureOutput`, which puts karaoke in the broadcast too, then measuring the MJPEG conversion before any video is played |
 | The visualiser on macOS | Linux and Windows have an offscreen context, from EGL and WGL. macOS needs the CGL equivalent, and nothing there has been tried at all |
 | RTMP against a real YouTube or Twitch account | Verified so far only against ffmpeg's own loopback RTMP listener; the handshake has never reached an actual platform |
@@ -144,7 +143,7 @@ Some of it is partly there already: pitch bend through the jog wheel's nudge.
 | Fedora | ✅ | ✅ | Fedora 44, GCC 16, on a DJ-202's own four channel interface through PipeWire's JACK |
 | Debian and Ubuntu | ✅ | ⬜ | Builds and tests in CI; never run on a desktop |
 | Arch | ⬜ | ⬜ | Packages known, untested |
-| macOS Apple Silicon | ✅ | ✅ | Separate `scripts/build-macos.sh`, Apple Clang 21. Native app opens with CoreAudio; 375 CTest entries pass with stems and visuals disabled. Microphone and DJ-202 hardware use remain unverified |
+| macOS Apple Silicon | ✅ | ✅ | Separate `scripts/build-macos.sh`, Apple Clang 21. Native app opens with CoreAudio; 375 CTest entries pass with stems and visuals disabled. The DJ-202 works in Generic USB mode, every pad mode pressed on it. The microphone remains unverified |
 | macOS Intel | ✅ | 🚧 | Universal app contains x86_64 and arm64; all 375 Intel test cases pass through Rosetta on Apple Silicon with stems and visuals disabled. No Intel hardware available |
 
 ## Rules worth knowing before changing the engine
@@ -1126,7 +1125,9 @@ Measured on the hardware rather than taken from the documentation.
 | Note off behaviour | ✅ | Both forms occur, depending on the sequencer's MIDI version: as a UMP client releases arrive as note off, as a legacy client as note on with velocity zero. A release is taken from the message rather than the mapping, and a note off falls back to the note on control of the same number |
 | Jog tick rate | ✅ | 800, not the 512 the Mixxx mapping states: two turns produced 1590 ticks |
 | Platter encoding | ✅ | Controller 6, relative, centred on 64. The wheel also streams 14-bit absolute position as pitch bend, but that flows whenever a hand merely rests on it, so it is deliberately unmapped |
-| Pad modes | 🚧 | The mode arrives as the velocity of note 0x00 on each pad channel, and pads 1 to 4 send the same notes in loop and roll mode, so `pad.mode` stores it and `pad.loop` reads it. Codes and notes taken from Mixxx's DJ-202 script (`github.com/mrtnGLSR/DJ-202`), not yet pressed on the hardware |
+| Pad modes | ✅ | The mode arrives as the velocity of note 0x00 on each pad channel: 0x00 hot cue, 0x01 cue loop, 0x02 pitch play, 0x10 loop, 0x11 roll, 0x12 manual loop, 0x30 sampler, 0x31 slicer, 0x32 slicer loop. A section's pads send the same notes in every one of its modes, so `pad.mode` stores the code and `pad.hotcue`, `pad.loop`, `pad.sample` and `pad.param` read it. The slicer modes send the sampler's notes, 0x21 to 0x28, and so fired the sampler until they were told apart. The PARAM buttons send a note of their own per section, 0x41/0x42 for loop and 0x43/0x44 for hot cue, and with shift 8 higher. Every mode pressed on the hardware on 2026-12-13, macOS, Generic USB mode |
+| TR-S sequencer | ➖ | Runs inside the DJ-202. Neither START/STOP nor its pads send anything over USB, so there is nothing to map; following its tempo would need OpenDJ to send MIDI clock |
+| SHIFT and the pad modes | ✅ | SHIFT is `9F 00 7F`. SHIFT + LOOP pressed twice sends nothing, and SHIFT + a sampler pad sends 0x29 to 0x30, which stop a slot |
 | Tempo fader polarity | ✅ | Controller 9 coarse, 59 fine. The top of the travel reports 0x3FFF and the bottom 0, and Roland prints the + at the bottom, so `"inverted": true` is right: the fast end has to come out as 1. Pinned by a test on the shipped mapping |
 
 ## The one that cost the most: controller 6 and MIDI 2.0
