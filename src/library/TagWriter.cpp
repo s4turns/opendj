@@ -57,7 +57,7 @@ namespace
             juce::MemoryBlock old;
             TrackTags tags;
             in.setPosition (in.getTotalLength() - id3v1Length);
-            in.readIntoMemoryBlock (old, (ssize_t) id3v1Length);
+            in.readIntoMemoryBlock (old, (int) id3v1Length);
 
             if (TagReader::parseId3v1 (old.getData(), (int) old.getSize(), tags))
             {
@@ -252,7 +252,7 @@ juce::Result TagWriter::prepare (const juce::File& file, const TagEdit& edit, co
         if (isMp3 && audioLength >= id3v1Length)
         {
             in.setPosition (in.getTotalLength() - id3v1Length);
-            in.readIntoMemoryBlock (tail, (ssize_t) id3v1Length);
+            in.readIntoMemoryBlock (tail, (int) id3v1Length);
 
             if (tail.getSize() == (size_t) id3v1Length && std::memcmp (tail.getData(), "TAG", 3) == 0)
             {

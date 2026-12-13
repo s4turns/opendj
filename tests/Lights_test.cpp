@@ -1248,7 +1248,9 @@ TEST_CASE ("lighting software is told the beat and has its buttons pressed", "[l
     client.sendCommand (3, 50.0);
     client.pressButton ("strobe \"one\"", false);
 
-    REQUIRE (software.hears (R"({"evt":"btn","name":"strobe \"one\"","state":"on"}{"evt":"cmd","id":3,"param":50.0}{"evt":"btn","name":"strobe \"one\"","state":"off"})"));
+    // Outside the macro: MSVC cannot take a raw string with escaped quotes in one.
+    const auto expected = R"({"evt":"btn","name":"strobe \"one\"","state":"on"}{"evt":"cmd","id":3,"param":50.0}{"evt":"btn","name":"strobe \"one\"","state":"off"})";
+    REQUIRE (software.hears (expected));
 
     const auto numBeats = [] (const juce::String& text)
     {

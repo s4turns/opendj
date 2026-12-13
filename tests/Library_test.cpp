@@ -444,6 +444,13 @@ TEST_CASE ("a library made before ratings and hot cues is upgraded in place", "[
     REQUIRE (folder.createDirectory());
     const auto databaseFile = folder.getChildFile ("library.sqlite");
 
+    // The library keeps whole paths, so this has to be one on this system.
+   #if JUCE_WINDOWS
+    const juce::File oldTrack ("C:\\music\\old.mp3");
+   #else
+    const juce::File oldTrack ("/music/old.mp3");
+   #endif
+
     // The first schema's track table, with one track in it.
     {
         sqlite3* raw = nullptr;
@@ -455,8 +462,10 @@ TEST_CASE ("a library made before ratings and hot cues is upgraded in place", "[
             " genre TEXT NOT NULL DEFAULT '', key TEXT NOT NULL DEFAULT '', duration_seconds REAL NOT NULL DEFAULT 0,"
             " bpm REAL NOT NULL DEFAULT 0, first_beat_seconds REAL NOT NULL DEFAULT 0,"
             " tempo_confidence REAL NOT NULL DEFAULT 0, analysis_version INTEGER NOT NULL DEFAULT 0,"
-            " added_at INTEGER NOT NULL DEFAULT 0, last_played_at INTEGER NOT NULL DEFAULT 0);"
-            "INSERT INTO tracks (path, title) VALUES ('/music/old.mp3', 'Old');",
+            " added_at INTEGER NOT NULL DEFAULT 0, last_played_at INTEGER NOT NULL DEFAULT 0);",
+            nullptr, nullptr, nullptr) == SQLITE_OK);
+        REQUIRE (sqlite3_exec (raw,
+            ("INSERT INTO tracks (path, title) VALUES ('" + oldTrack.getFullPathName() + "', 'Old');").toRawUTF8(),
             nullptr, nullptr, nullptr) == SQLITE_OK);
         sqlite3_close (raw);
     }
@@ -465,24 +474,24 @@ TEST_CASE ("a library made before ratings and hot cues is upgraded in place", "[
         opendj::Library library;
         REQUIRE (library.open (databaseFile).wasOk());
 
-        const auto old = library.findTrack (juce::File ("/music/old.mp3"));
+        const auto old = library.findTrack (oldTrack);
         REQUIRE (old.has_value());
         REQUIRE (old->title == "Old");
         REQUIRE (old->rating == 0);
 
-        REQUIRE (library.setTrackDetails (juce::File ("/music/old.mp3"), 3, 0, "kept"));
+        REQUIRE (library.setTrackDetails (oldTrack, 3, 0, "kept"));
 
         auto cues = opendj::noHotCues();
         cues[1] = 4.0;
-        REQUIRE (library.setHotCues (juce::File ("/music/old.mp3"), cues));
+        REQUIRE (library.setHotCues (oldTrack, cues));
     }
 
     // And opening it again finds nothing more to do.
     {
         opendj::Library library;
         REQUIRE (library.open (databaseFile).wasOk());
-        REQUIRE (library.findTrack (juce::File ("/music/old.mp3"))->comment == "kept");
-        REQUIRE_THAT (library.getHotCues (juce::File ("/music/old.mp3"))[1], WithinAbs (4.0, 1.0e-9));
+        REQUIRE (library.findTrack (oldTrack)->comment == "kept");
+        REQUIRE_THAT (library.getHotCues (oldTrack)[1], WithinAbs (4.0, 1.0e-9));
     }
 
     folder.deleteRecursively();

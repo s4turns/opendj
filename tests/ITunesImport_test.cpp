@@ -32,9 +32,26 @@ namespace
                  + "<key>Location</key><string>" + location + "</string></dict>";
         }
 
+        /** "C:\Music" is written "file:///C:/Music" on Windows. */
+        static juce::String locationOf (const juce::File& file)
+        {
+            const auto path = file.getFullPathName().replaceCharacter ('\\', '/');
+            return (path.startsWithChar ('/') ? "file://" : "file:///") + path;
+        }
+
+        /** Somewhere no file is, as a whole path on this system. */
+        static juce::File nowhere (const juce::String& name)
+        {
+           #if JUCE_WINDOWS
+            return juce::File ("C:\\nowhere\\" + name);
+           #else
+            return juce::File ("/nowhere/" + name);
+           #endif
+        }
+
         juce::String xml() const
         {
-            const auto location = "file://" + yeah.getFullPathName().replace (" ", "%20").replace ("&", "&amp;");
+            const auto location = locationOf (yeah).replace (" ", "%20").replace ("&", "&amp;");
 
             return R"(<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple Computer//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -49,10 +66,10 @@ namespace
                          "<key>Genre</key><string>Electro</string><key>Total Time</key><integer>312500</integer>"
                          "<key>Comments</key><string>peak time</string><key>Rating</key><integer>80</integer>"
                          "<key>Compilation</key><true/>")
-                + track (102, "Guessed", "file:///nowhere/Guessed.mp3",
+                + track (102, "Guessed", locationOf (nowhere ("Guessed.mp3")),
                          "<key>Rating</key><integer>100</integer><key>Rating Computed</key><true/>")
-                + track (103, "Talk", "file:///nowhere/Talk.mp3", "<key>Podcast</key><true/>")
-                + track (104, "Film", "file:///nowhere/Film.m4v", "<key>Has Video</key><true/>")
+                + track (103, "Talk", locationOf (nowhere ("Talk.mp3")), "<key>Podcast</key><true/>")
+                + track (104, "Film", locationOf (nowhere ("Film.m4v")), "<key>Has Video</key><true/>")
                 + R"(<key>105</key><dict><key>Track ID</key><integer>105</integer><key>Name</key><string>In the cloud</string></dict>
   </dict>
   <key>Playlists</key>
@@ -104,7 +121,7 @@ TEST_CASE ("a Music library is read into tracks and playlists", "[library][itune
     // be inside itself is not gone round for ever.
     REQUIRE (collection.playlists.size() == 2);
     REQUIRE (collection.playlists[0].name == "Techno / Peak");
-    REQUIRE (collection.playlists[0].files == std::vector<juce::File> { juce::File ("/nowhere/Guessed.mp3"), fixture.yeah });
+    REQUIRE (collection.playlists[0].files == std::vector<juce::File> { Fixture::nowhere ("Guessed.mp3"), fixture.yeah });
     REQUIRE (collection.playlists[1].name == "Round");
 }
 

@@ -12,11 +12,17 @@ using Catch::Matchers::WithinAbs;
 namespace
 {
     /** A Location as rekordbox writes it: every byte outside a few safe
-        characters percent-encoded, except '/' and, as rekordbox does, '+'. */
+        characters percent-encoded, except '/' and, as rekordbox does, '+'. On
+        Windows "C:\Music" is written "/C:/Music". */
     juce::String locationOf (const juce::File& file)
     {
         juce::String location ("file://localhost");
-        const auto* utf8 = file.getFullPathName().toRawUTF8();
+        auto path = file.getFullPathName().replaceCharacter ('\\', '/');
+
+        if (! path.startsWithChar ('/'))
+            path = "/" + path;
+
+        const auto* utf8 = path.toRawUTF8();
 
         for (size_t i = 0; utf8[i] != 0; ++i)
         {
@@ -107,6 +113,15 @@ TEST_CASE ("a rekordbox location becomes the file it names", "[library][rekordbo
 {
     using opendj::RekordboxImport;
 
+   #if JUCE_WINDOWS
+    REQUIRE (RekordboxImport::fileFromLocation ("file://localhost/C:/My%20Music/a.mp3") == juce::File ("C:\\My Music\\a.mp3"));
+    REQUIRE (RekordboxImport::fileFromLocation ("file://localhost/C:/Music/%C3%85ke%20+%20Friends.wav")
+             == juce::File (juce::String::fromUTF8 ("C:\\Music\\\xc3\x85ke + Friends.wav")));
+    REQUIRE (RekordboxImport::fileFromLocation ("file:///C:/Music/a.mp3") == juce::File ("C:\\Music\\a.mp3"));
+
+    // A path from a Mac names nothing here.
+    REQUIRE (RekordboxImport::fileFromLocation ("file:///Music/a.mp3") == juce::File());
+   #else
     REQUIRE (RekordboxImport::fileFromLocation ("file://localhost/Users/dj/My%20Music/a.mp3")
              == juce::File ("/Users/dj/My Music/a.mp3"));
 
@@ -115,14 +130,11 @@ TEST_CASE ("a rekordbox location becomes the file it names", "[library][rekordbo
              == juce::File (juce::String::fromUTF8 ("/Music/\xc3\x85ke + Friends.wav")));
 
     REQUIRE (RekordboxImport::fileFromLocation ("file:///Music/a.mp3") == juce::File ("/Music/a.mp3"));
+   #endif
 
     // Not a file at all.
     REQUIRE (RekordboxImport::fileFromLocation ("http://example.com/a.mp3") == juce::File());
     REQUIRE (RekordboxImport::fileFromLocation ({}) == juce::File());
-
-   #if JUCE_WINDOWS
-    REQUIRE (RekordboxImport::fileFromLocation ("file://localhost/C:/Music/a.mp3") == juce::File ("C:\\Music\\a.mp3"));
-   #endif
 }
 
 TEST_CASE ("a rekordbox collection is read into tracks and playlists", "[library][rekordbox]")

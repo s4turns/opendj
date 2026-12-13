@@ -421,7 +421,11 @@ void TimecodeTracker::processSample (double left, double right, PlatterMotion& m
 
             if (coasting)
             {
-                cycles = coastStep() + endCoasting (measured);
+                // One statement each: endCoasting() reads the total coastStep()
+                // adds to, and the two sides of a + run in whichever order the
+                // compiler likes.
+                const auto step = coastStep();
+                cycles = step + endCoasting (measured);
             }
             else
             {
