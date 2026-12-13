@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.22)
 
 project(OpenDJ
-    VERSION 0.1.0
+    VERSION 0.2.0
     DESCRIPTION "Free and open source DJ software"
     LANGUAGES C CXX)
 
