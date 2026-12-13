@@ -1,0 +1,103 @@
+name: package-windows
+
+# Builds the Windows zip for a release on one of GitHub's machines, started by
+# hand: Actions, package-windows, Run workflow. Anyone who can write to the
+# repository can start it, and anyone at all can in a fork of their own.
+#
+# It is here rather than beside package.yml because the Gitea server has only
+# a Linux runner. Gitea reads .gitea/workflows and leaves this folder alone;
+# GitHub gets it through the mirror and does the opposite.
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: Branch, tag or commit to build
+        default: testing
+        required: true
+
+permissions:
+  contents: read
+
+env:
+  # The runtime whose libraries go in the zip, for separating stems. Intel
+  # publishes the checksum beside the archive.
+  OPENVINO_URL: https://storage.openvinotoolkit.org/repositories/openvino/packages/2026.3/windows/openvino_toolkit_windows_2026.3.0.22451.bd8d6542e3c_x86_64.zip
+  OPENVINO_SHA256: 4b26374eb342c3e0e4488b230cf8a16b6327e22b1ef12e45e5533cead06a66e3
+
+jobs:
+  zip:
+    # Named rather than windows-latest, which moves to a new Visual Studio when
+    # GitHub says so.
+    runs-on: windows-2022
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref }}
+
+      # build.ps1 takes OpenVINO from where this says. Without it the build
+      # goes ahead and simply has no stems.
+      - name: Fetch OpenVINO
+        run: |
+          $ProgressPreference = 'SilentlyContinue'
+          $zip = Join-Path $env:RUNNER_TEMP 'openvino.zip'
+          $folder = Join-Path $env:RUNNER_TEMP 'openvino'
+          Invoke-WebRequest $env:OPENVINO_URL -OutFile $zip
+          $hash = (Get-FileHash -Algorithm SHA256 $zip).Hash
+          if ($hash -ne $env:OPENVINO_SHA256) { throw "OpenVINO's checksum is $hash, not $env:OPENVINO_SHA256." }
+          Expand-Archive $zip $folder
+          $config = Get-ChildItem $folder -Recurse -Filter OpenVINOConfig.cmake | Select-Object -First 1
+          if (-not $config) { throw 'There is no OpenVINOConfig.cmake in the archive.' }
+          "OpenVINO_DIR=$($config.DirectoryName)" >> $env:GITHUB_ENV
+
+      # Builds in Release, runs every test, and packs
+      # dist/OpenDJ-<version>-windows-x64.zip with a .sha256 beside it.
+      - name: Build, test and pack
+        run: ./scripts/package-windows.ps1
+
+      - name: Check the checksum, and unzip as a user would
+        run: |
+          $zip = Get-Item dist/OpenDJ-*-windows-x64.zip
+          $expected = (Get-Content "$zip.sha256").Split(' ')[0]
+          if ((Get-FileHash -Algorithm SHA256 $zip).Hash -ne $expected) { throw 'The checksum does not match the zip.' }
+          $folder = Join-Path $env:RUNNER_TEMP 'unzipped'
+          Expand-Archive $zip $folder
+          "APP_DIR=$(Join-Path $folder $zip.BaseName)" >> $env:GITHUB_ENV
+
+      # This machine has the Visual C++ runtime installed, so the program would
+      # start here even if the zip had left it out.
+      - name: Everything the program needs is in the zip
+        run: |
+          $needed = 'OpenDJ.exe', 'LICENSE.txt', 'README.txt', 'mappings/roland-dj-202.json',
+                    'msvcp140.dll', 'vcruntime140.dll', 'vcruntime140_1.dll',
+                    'openvino.dll', 'openvino_ir_frontend.dll', 'openvino_intel_cpu_plugin.dll',
+                    'openvino_intel_gpu_plugin.dll', 'openvino_auto_plugin.dll',
+                    'tbb12.dll', 'tbbmalloc.dll', 'tbbbind_2_5.dll'
+          $missing = $needed | Where-Object { -not (Test-Path (Join-Path $env:APP_DIR $_)) }
+          if ($missing) { throw "Not in the zip: $($missing -join ', ')" }
+
+      # The title is checked because a program that cannot find a library also
+      # leaves a window open, with the error in it.
+      - name: The program starts and keeps running
+        run: |
+          $app = Start-Process (Join-Path $env:APP_DIR 'OpenDJ.exe') -PassThru
+          $deadline = (Get-Date).AddSeconds(60)
+          do { Start-Sleep 1; $app.Refresh() }
+          while (-not $app.HasExited -and $app.MainWindowTitle -ne 'OpenDJ' -and (Get-Date) -lt $deadline)
+          if ($app.HasExited) { throw "OpenDJ stopped with exit code $($app.ExitCode)." }
+          if ($app.MainWindowTitle -ne 'OpenDJ') { throw "OpenDJ's window did not open; the window there is '$($app.MainWindowTitle)'." }
+          Start-Sleep 15
+          $app.Refresh()
+          if ($app.HasExited) { throw "OpenDJ opened and then stopped with exit code $($app.ExitCode)." }
+          Stop-Process -Id $app.Id -Force
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: windows-x64
+          path: |
+            dist/*.zip
+            dist/*.sha256
+          if-no-files-found: error

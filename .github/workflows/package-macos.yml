@@ -1,0 +1,108 @@
+name: package-macos
+
+# Builds both Mac disk images for a release on GitHub's machines, started by
+# hand: Actions, package-macos, Run workflow. Anyone who can write to the
+# repository can start it, and anyone at all can in a fork of their own.
+#
+# It is here rather than beside package.yml because the Gitea server has only
+# a Linux runner. Gitea reads .gitea/workflows and leaves this folder alone;
+# GitHub gets it through the mirror and does the opposite.
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: Branch, tag or commit to build
+        default: testing
+        required: true
+
+permissions:
+  contents: read
+
+env:
+  # For stems on Apple Silicon. The checksum is the one GitHub gives for the
+  # file on Microsoft's release page. There is no Intel build of it.
+  ONNXRUNTIME_VERSION: 1.31.0
+  ONNXRUNTIME_SHA256: 1031b36dd3bdaa8d976a6130d9cf2a05e9be320b93ae804f8427b91dc3432afc
+
+jobs:
+  dmg:
+    # Each image is built and tested on the kind of Mac it is for. One failing
+    # does not stop the other, so a run says everything that is wrong at once.
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: arm64
+            runner: macos-15
+          - arch: x86_64
+            runner: macos-15-intel
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 120
+    env:
+      ARCH: ${{ matrix.arch }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref }}
+
+      - name: Fetch ONNX Runtime
+        if: matrix.arch == 'arm64'
+        run: |
+          name="onnxruntime-osx-arm64-$ONNXRUNTIME_VERSION"
+          cd "$RUNNER_TEMP"
+          curl -fsSL --retry 3 -o "$name.tgz" \
+            "https://github.com/microsoft/onnxruntime/releases/download/v$ONNXRUNTIME_VERSION/$name.tgz"
+          echo "$ONNXRUNTIME_SHA256  $name.tgz" | shasum -a 256 -c -
+          tar xzf "$name.tgz"
+          echo "ONNXRUNTIME_DIR=$RUNNER_TEMP/$name" >> "$GITHUB_ENV"
+
+      # Builds in Release, runs every test, and packs
+      # dist/OpenDJ-<version>-macos-<arch>.dmg with a .sha256 beside it.
+      - name: Build, test and pack
+        run: |
+          if [ "$ARCH" = arm64 ]; then
+            scripts/package-macos.sh --arch arm64 --onnxruntime "$ONNXRUNTIME_DIR"
+          else
+            scripts/package-macos.sh --arch "$ARCH"
+          fi
+
+      - name: Check the checksum, and install as a user would
+        run: |
+          (cd dist && shasum -a 256 -c OpenDJ-*.dmg.sha256)
+          mkdir "$RUNNER_TEMP/image" "$RUNNER_TEMP/installed"
+          hdiutil attach -nobrowse -readonly -mountpoint "$RUNNER_TEMP/image" dist/OpenDJ-*.dmg
+          ditto "$RUNNER_TEMP/image/OpenDJ.app" "$RUNNER_TEMP/installed/OpenDJ.app"
+          hdiutil detach "$RUNNER_TEMP/image"
+
+      # With the unpacked ONNX Runtime out of the way, so the app cannot be
+      # using it instead of the copy inside itself.
+      - name: The app is whole
+        run: |
+          app="$RUNNER_TEMP/installed/OpenDJ.app"
+          codesign --verify --deep --strict "$app"
+          test "$(lipo -archs "$app/Contents/MacOS/OpenDJ")" = "$ARCH"
+          if [ "$ARCH" = arm64 ]; then
+            test -f "$app/Contents/Frameworks/libonnxruntime.1.dylib"
+            rm -rf "$ONNXRUNTIME_DIR"
+          fi
+
+      - name: The program starts and keeps running
+        run: |
+          "$RUNNER_TEMP/installed/OpenDJ.app/Contents/MacOS/OpenDJ" &
+          app=$!
+          sleep 20
+          if ! kill -0 "$app" 2>/dev/null; then
+            status=0
+            wait "$app" || status=$?
+            echo "OpenDJ stopped with exit status $status"
+            exit 1
+          fi
+          kill "$app"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: macos-${{ matrix.arch }}
+          path: |
+            dist/*.dmg
+            dist/*.sha256
+          if-no-files-found: error

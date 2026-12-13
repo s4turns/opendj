@@ -75,6 +75,9 @@ jobs:
 # running. Windows is checked by building and testing there directly, which is
 # what has actually been catching things.
 #
+# For a release, .github/workflows/package-windows.yml and package-macos.yml
+# build and test on GitHub's machines, started by hand.
+#
 # To bring it back: register a Windows runner with scripts/setup-windows-runner.ps1,
 # preferably on a machine nobody is working on, then restore the job:
 #

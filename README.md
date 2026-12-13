@@ -594,6 +594,13 @@ from the commit to be tagged; each script runs the tests and packs nothing if on
 server's checks on each push cover Fedora and Debian only, so this is where a problem on Windows or
 macOS shows. Publish the release once every file is there.
 
+Nobody needs a Windows PC or a Mac for that. The **package-windows** and **package-macos** workflows
+make those files on GitHub's machines, then unpack each one and check that it starts. On
+[GitHub](https://github.com/s4turns/opendj/actions), choose one, then **Run workflow**, and give the
+branch, tag or commit to build; the files are at the foot of the finished run. Starting one there
+takes write access. Anyone else can fork the repository, with all of its branches, turn Actions on
+in the fork, and run them there.
+
 ## Building
 
 You need a C++20 compiler, CMake 3.22 or newer, and git. JUCE and Catch2 are fetched into
