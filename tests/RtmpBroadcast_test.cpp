@@ -117,6 +117,7 @@ TEST_CASE ("a broadcast keeps flowing while ffmpeg floods its stderr", "[rtmp]")
         // that never closes hangs the probe, and the test, for good.
         "  *-filters*)  echo ' T.C drawtext              stand-in'; exit 0 ;;\n"
         "  *-version*)  echo 'ffmpeg version stand-in'; exit 0 ;;\n"
+        "  *-h*long*)   exit 0 ;;\n"
         "esac\n"
         "echo \"Output #0, flv, to 'rtmp://stand-in':\" >&2\n"
         // Some audio is read before the flood starts, so the flood arrives
@@ -279,6 +280,27 @@ TEST_CASE ("a broadcast keeps its video track when ffmpeg has no text filter", "
     REQUIRE (args.contains ("libx264"));
     REQUIRE (args.contains ("aac"));
     REQUIRE (args.contains (usable().fullUrl()));
+}
+
+TEST_CASE ("an option ffmpeg 9 refuses to start with is left out for it", "[rtmp]")
+{
+    for (const auto liveVideo : { false, true })
+    {
+        auto settings = usable();
+        settings.liveVideo = liveVideo;
+
+        auto with = opendj::buildFfmpegArguments (settings, 48000.0);
+        const auto without = opendj::buildFfmpegArguments (settings, 48000.0, "pipe:3", true, false);
+
+        REQUIRE (with.contains ("-thread_queue_size"));
+        REQUIRE_FALSE (without.contains ("-thread_queue_size"));
+
+        // And its value with it, and nothing else.
+        for (int i = with.indexOf ("-thread_queue_size"); i >= 0; i = with.indexOf ("-thread_queue_size"))
+            with.removeRange (i, 2);
+
+        REQUIRE (with == without);
+    }
 }
 
 TEST_CASE ("writing while offline is harmless", "[rtmp]")
@@ -793,6 +815,7 @@ TEST_CASE ("stopping a broadcast returns even when ffmpeg has stopped reading", 
         "echo %* | findstr /C:\"-encoders\" >nul && (echo  V....D libx264 stand-in& exit /b 0)\r\n"
         "echo %* | findstr /C:\"-filters\" >nul && (echo  T.C drawtext stand-in& exit /b 0)\r\n"
         "echo %* | findstr /C:\"-version\" >nul && (echo ffmpeg version stand-in& exit /b 0)\r\n"
+        "echo %* | findstr /C:\"-h long\" >nul && exit /b 0\r\n"
         "echo Output #0, flv, to 'rtmp://stand-in': 1>&2\r\n"
         // One process, no children: a child such as ping would inherit the pipe
         // and keep it open after this one was killed, unlike a real ffmpeg.
@@ -804,6 +827,7 @@ TEST_CASE ("stopping a broadcast returns even when ffmpeg has stopped reading", 
         "  *-encoders*) echo ' V....D libx264              stand-in'; exit 0 ;;\n"
         "  *-filters*)  echo ' T.C drawtext              stand-in'; exit 0 ;;\n"
         "  *-version*)  echo 'ffmpeg version stand-in'; exit 0 ;;\n"
+        "  *-h*long*)   exit 0 ;;\n"
         "esac\n"
         "echo \"Output #0, flv, to 'rtmp://stand-in':\" >&2\n"
         "exec sleep 60\n", false, false, "\n"));

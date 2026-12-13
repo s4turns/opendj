@@ -4,6 +4,7 @@
 */
 
 #include "stream/RtmpConnection.h"
+#include "stream/OwnedProcess.h"
 
 #include <atomic>
 #include <cstring>
@@ -66,13 +67,15 @@ namespace
     /** Probe the installed ffmpeg rather than assuming which encoders and
         filters it was built with. Homebrew's minimal build has libx264 but
         omits drawtext, so a title must be optional even with H.264 available. */
-    bool ffmpegHasFeature (const juce::String& executable, const juce::String& listOption,
+    bool ffmpegHasFeature (const juce::String& executable, const juce::StringArray& listOptions,
                            const juce::String& feature)
     {
         juce::ChildProcess probe;
 
-        if (! probe.start (juce::StringArray { executable, "-hide_banner", listOption },
-                           juce::ChildProcess::wantStdOut))
+        juce::StringArray command { executable, "-hide_banner" };
+        command.addArray (listOptions);
+
+        if (! probe.start (command, juce::ChildProcess::wantStdOut))
             return false;
 
         const auto output = probe.readAllProcessOutput();
@@ -151,7 +154,8 @@ juce::String RtmpSettings::validate() const
 //==============================================================================
 
 juce::StringArray buildFfmpegArguments (const RtmpSettings& settings, double sampleRate,
-                                        const juce::String& videoSource, bool drawTitle)
+                                        const juce::String& videoSource, bool drawTitle,
+                                        bool setInputQueues)
 {
     juce::StringArray args;
 
@@ -193,7 +197,12 @@ juce::StringArray buildFfmpegArguments (const RtmpSettings& settings, double sam
         // The same generous queue as the audio input, for the same reason
         // given below it: two pipe inputs each block their reader thread,
         // and a queue that fills makes one input stall the other.
-        args.add ("-thread_queue_size"); args.add ("64");
+        if (setInputQueues)
+        {
+            args.add ("-thread_queue_size");
+            args.add ("64");
+        }
+
         args.add ("-f"); args.add ("rawvideo");
         args.add ("-pixel_format"); args.add ("rgb24");
         args.add ("-video_size");
@@ -254,7 +263,14 @@ juce::StringArray buildFfmpegArguments (const RtmpSettings& settings, double sam
     // ffmpeg's own stdin reads were the slow end, not this process's writes.
     // A much larger queue here decouples the two, the standard fix for
     // exactly this pairing of a fast audio input and a slow video one.
-    args.add ("-thread_queue_size"); args.add ("4096");
+    //
+    // Only until ffmpeg 9, which has no such option for an input and refuses
+    // to start when it is given one.
+    if (setInputQueues)
+    {
+        args.add ("-thread_queue_size");
+        args.add ("4096");
+    }
 
     // No probing. By default ffmpeg reads up to five seconds of an input
     // before it opens its outputs, and it prints `Output #0`, the line
@@ -928,7 +944,7 @@ public:
             return false;
         }
 
-        pid = spawnedPid;
+        child.adopt (spawnedPid);
         stdinFd = stdinPipe[1];
         stderrFd = stderrPipe[0];
         videoFd = videoPipe[1];
@@ -952,22 +968,7 @@ public:
         return true;
     }
 
-    bool isRunning()
-    {
-        if (pid <= 0)
-            return false;
-
-        int status = 0;
-        const auto result = ::waitpid (pid, &status, WNOHANG);
-
-        if (result == 0)
-            return true;
-
-        // Reaped or gone: either way, not running, and not worth calling
-        // waitpid on again.
-        pid = -1;
-        return false;
-    }
+    bool isRunning() { return child.isRunning(); }
 
     bool write (const void* data, size_t numBytes)      { return writeTo (stdinFd, data, numBytes); }
     /** Nothing to make here, unlike the Windows half: the descriptor ffmpeg
@@ -986,15 +987,7 @@ public:
 
     /** Asks ffmpeg to end and returns at once; see the Windows half. Its
         exit closes the pipes, which fails any write a thread is stuck in. */
-    void terminate()
-    {
-        // Copied first: `stop` sets it to -1, and kill(-1) signals everything
-        // this user owns.
-        const auto target = pid;
-
-        if (target > 0)
-            ::kill (target, SIGTERM);
-    }
+    void terminate() { child.signal (SIGTERM); }
 
 private:
     /** One routine for both pipes, because the discipline it follows -- a
@@ -1104,55 +1097,24 @@ public:
         return {};
     }
 
+    /** Either of the threads writing can come to this, and both at once. */
     void stop()
     {
-        if (stdinFd >= 0)
-        {
-            ::close (stdinFd);
-            stdinFd = -1;
-        }
+        if (const auto fd = stdinFd.exchange (-1); fd >= 0)
+            ::close (fd);
 
-        if (videoFd >= 0)
-        {
-            ::close (videoFd);
-            videoFd = -1;
-        }
+        if (const auto fd = videoFd.exchange (-1); fd >= 0)
+            ::close (fd);
 
-        if (pid > 0)
-        {
-            // A closed stdin alone is not enough: the video track is a
-            // looped colour source with no natural end, and `-shortest`
-            // turned out not to stop ffmpeg when only the audio side runs
-            // out, measured directly rather than assumed. SIGTERM is what
-            // actually reaches ffmpeg's own signal handler, the same one a
-            // person hitting Ctrl+C gets, and it flushes and closes the RTMP
-            // connection properly before exiting; SIGKILL is only the
-            // fallback for a process that does not respond to that at all.
-            ::kill (pid, SIGTERM);
-
-            int status = 0;
-            const auto deadline = juce::Time::getMillisecondCounter() + (juce::uint32) stopGraceMs;
-            bool exited = false;
-
-            while (juce::Time::getMillisecondCounter() < deadline)
-            {
-                if (::waitpid (pid, &status, WNOHANG) != 0)
-                {
-                    exited = true;
-                    break;
-                }
-
-                juce::Thread::sleep (20);
-            }
-
-            if (! exited)
-            {
-                ::kill (pid, SIGKILL);
-                ::waitpid (pid, &status, 0);
-            }
-
-            pid = -1;
-        }
+        // A closed stdin alone is not enough: the video track is a looped
+        // colour source with no natural end, and `-shortest` turned out not to
+        // stop ffmpeg when only the audio side runs out, measured directly
+        // rather than assumed. SIGTERM is what actually reaches ffmpeg's own
+        // signal handler, the same one a person hitting Ctrl+C gets, and it
+        // flushes and closes the RTMP connection properly before exiting;
+        // SIGKILL is only the fallback for a process that does not respond to
+        // that at all.
+        child.stop (std::chrono::milliseconds (stopGraceMs));
 
         const std::lock_guard<std::mutex> lock (stderrMutex);
 
@@ -1203,10 +1165,10 @@ private:
             recent = recent.substring (recent.length() - keepChars);
     }
 
-    pid_t pid = -1;
-    int stdinFd = -1;
-    int stderrFd = -1;
-    int videoFd = -1;
+    OwnedProcess child;
+    std::atomic<int> stdinFd { -1 };
+    std::atomic<int> stderrFd { -1 };
+    std::atomic<int> videoFd { -1 };
     juce::String recent;
     std::atomic<bool> sawConnectSignal { false };
     std::mutex stderrMutex;
@@ -1283,7 +1245,7 @@ juce::String RtmpConnection::findFfmpeg (juce::String& diagnostic)
         versionCheck.waitForProcessToFinish (5000);
         sawAny = true;
 
-        if (ffmpegHasFeature (candidate, "-encoders", "libx264"))
+        if (ffmpegHasFeature (candidate, { "-encoders" }, "libx264"))
             return candidate;
     }
 
@@ -1324,8 +1286,12 @@ bool RtmpConnection::launch (const RtmpSettings& settings, double sampleRate, ju
         return false;
     }
 
-    const auto drawTitle = ! settings.liveVideo && ffmpegHasFeature (ffmpegPath, "-filters", " drawtext ");
-    const auto args = buildFfmpegArguments (settings, sampleRate, videoSource, drawTitle);
+    const auto drawTitle = ! settings.liveVideo && ffmpegHasFeature (ffmpegPath, { "-filters" }, " drawtext ");
+
+    // ffmpeg 9 still lists an option by this name, but for an output, so it
+    // takes the description to tell the two apart.
+    const auto setInputQueues = ffmpegHasFeature (ffmpegPath, { "-h", "long" }, "queued packets from the demuxer");
+    const auto args = buildFfmpegArguments (settings, sampleRate, videoSource, drawTitle, setInputQueues);
 
     if (! process->start (ffmpegPath, args, settings.liveVideo, error))
     {

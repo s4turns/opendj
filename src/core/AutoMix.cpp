@@ -167,10 +167,15 @@ void AutoMix::start (int index)
     mixer.setChannelCrossfaderAssign (0, Mixer::CrossfaderAssign::a);
     mixer.setChannelCrossfaderAssign (1, Mixer::CrossfaderAssign::b);
 
-    // Whatever was on these decks is replaced.
+    // Whatever was on these decks is replaced. A record has no say in a mix
+    // played by itself, and could not be moved by it.
     for (int i = 0; i < 2; ++i)
+    {
+        engine.getDeck (i).setRecordControlled (false);
+
         if (! engine.isDeckLoading (i))
             engine.getDeck (i).pause();
+    }
 
     restoreLowEq();
     restoreVocals();

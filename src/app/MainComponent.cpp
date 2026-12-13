@@ -10,8 +10,12 @@
 
 #include "app/MainComponent.h"
 
+#include "ui/KeyboardSetupComponent.h"
+#include "ui/LightsComponent.h"
+#include "ui/TimecodeSetupComponent.h"
 #include "ui/MidiSetupComponent.h"
 
+#include <algorithm>
 #include <iostream>
 
 namespace opendj
@@ -20,20 +24,6 @@ namespace opendj
 namespace
 {
     constexpr int refreshRateHz = 30;
-
-    // Deck A on the left of the keyboard, deck B on the right, which is where
-    // every DJ application puts them.
-    // The deck here is a side of the window, not a deck index: with the swap
-    // button in play, Q and W mean whichever deck is on the left at the time.
-    struct KeyBinding { int keyCode; int side; Action action; };
-
-    const KeyBinding keyBindings[] =
-    {
-        { 'Q', 0, Action::deckCue },
-        { 'W', 0, Action::deckPlayToggle },
-        { 'O', 1, Action::deckCue },
-        { 'P', 1, Action::deckPlayToggle }
-    };
 }
 
 MainComponent::MainComponent()
@@ -204,6 +194,23 @@ MainComponent::MainComponent()
 
     browser->onPlaylistsChanged = [this] { playlistView->refresh(); };
 
+    archiveView = std::make_unique<ArchiveComponent>();
+    archiveView->setFolder (juce::File::isAbsolutePath (settings.archiveFolder) ? juce::File (settings.archiveFolder)
+                                                                               : juce::File());
+    archiveView->onLoad = [this] (const juce::File& file) { loadOntoDeck (file, -1); };
+    archiveView->onFolderChanged = [this] (const juce::File& folder) { settings.archiveFolder = folder.getFullPathName(); };
+    archiveView->onDownloaded = [this] (const juce::File& folder)
+    {
+        // The folder joins the library the first time, and the new track is
+        // found and analysed like any other.
+        const auto folders = library.getFolders();
+
+        if (std::find (folders.begin(), folders.end(), folder) == folders.end() && library.addFolder (folder))
+            browser->foldersChanged();
+
+        scanner.start();
+    };
+
     // Both lists offer the same thing the same way: through the dispatcher, like
     // anything else a person can do, so a controller's button means the same.
     StemPrepareMenu stemMenu;
@@ -223,6 +230,22 @@ MainComponent::MainComponent()
     {
         if (safe != nullptr)
             safe->dispatcher.dispatch ({ Action::stemsPrepareCancel, 0, 0, 1.0f });
+    };
+
+    // Stems are known by their file's size and date, which writing a tag changes
+    // without touching the audio they were made from.
+    browser->tagHooks.beforeWriting = [this] (const juce::File& file) -> std::function<void()>
+    {
+        if (! engine.getStemSeparator().isCached (file))
+            return {};
+
+        return [this, file] { engine.getStemSeparator().keepCached (file); };
+    };
+    browser->tagHooks.saved = [safe = juce::Component::SafePointer<MainComponent> (this)] (const juce::File& file)
+    {
+        if (safe != nullptr)
+            for (auto& view : safe->deckViews)
+                view->reloadCover (file);
     };
 
     browser->stemPrepareMenu = stemMenu;
@@ -246,6 +269,7 @@ MainComponent::MainComponent()
     browserTabs->setOutline (0);
     browserTabs->addTab ("Library", juce::Colour (0xff15151a), browser.get(), false);
     browserTabs->addTab ("Playlists", juce::Colour (0xff15151a), playlistView.get(), false);
+    browserTabs->addTab ("Internet Archive", juce::Colour (0xff15151a), archiveView.get(), false);
     addAndMakeVisible (*browserTabs);
 
     // The controller's browse encoder and load buttons reach the browser through
@@ -305,6 +329,11 @@ MainComponent::MainComponent()
     visualsButton.onClick = [this] { toggleVisuals(); };
     addAndMakeVisible (visualsButton);
 
+    karaokeButton.setTooltip ("Karaoke lyrics from CD+G files, in a window of their own for the singer");
+    karaokeButton.onClick = [this] { toggleKaraoke(); };
+    addAndMakeVisible (karaokeButton);
+
+    midiSettingsButton.setTooltip ("Set up a controller, or choose your own keyboard shortcuts");
     midiSettingsButton.onClick = [this] { showMidiSettings(); };
     addAndMakeVisible (midiSettingsButton);
 
@@ -317,6 +346,16 @@ MainComponent::MainComponent()
     statusLabel.setFont (juce::FontOptions (12.0f));
     addAndMakeVisible (statusLabel);
 
+    linkButton.setTooltip ("Ableton Link: share tempo and beat with other applications and devices on this network");
+    linkButton.onClick = [this] { dispatcher.dispatch ({ Action::linkToggle, 0, 0, 1.0f }); };
+    addChildComponent (linkButton);
+    linkButton.setVisible (LinkSession::isAvailable());
+
+    lightsButton.setTooltip ("Lights that follow the music: over DMX, or through lighting software");
+    lightsButton.onClick = [this] { lightsWindow = LightsComponent::show (engine.getLights()); };
+    addAndMakeVisible (lightsButton);
+
+    loadKeyMap();
     addKeyListener (this);
     setWantsKeyboardFocus (true);
 
@@ -333,6 +372,10 @@ MainComponent::MainComponent()
 
 MainComponent::~MainComponent()
 {
+    // Before anything is saved, since closing it keeps what was being typed.
+    lightsWindow.deleteAndZero();
+    timecodeWindow.deleteAndZero();
+
     // Settings first, while the device is still open: asking a closed device
     // what it was gets an empty answer, and the whole point is to reopen it.
     // Everything read here is an atomic or message thread state, so a running
@@ -340,8 +383,9 @@ MainComponent::~MainComponent()
     saveSettings();
 
     // Before the engine stops: the window's panel reads the visualiser on a
-    // timer, and the visualiser is the engine's.
+    // timer, and the visualiser is the engine's. Karaoke reads the decks.
     visualsWindow.reset();
+    karaokeWindow.reset();
 
     autoMix.stop();
     engine.stop();
@@ -485,6 +529,10 @@ void MainComponent::timerCallback()
 {
     autoMix.tick (juce::Time::getMillisecondCounterHiRes() / 1000.0);
 
+    // A key let go of while another window had the keyboard is never reported
+    // here, and a cue held by it would go on for ever.
+    keyboard.releaseKeys (juce::KeyPress::isKeyCurrentlyDown);
+
     {
         nowPlaying.setNowPlaying (engine.getNowPlayingTitle());
         nowPlaying.setComingUp (engine.getComingUpTitle());
@@ -620,6 +668,33 @@ void MainComponent::timerCallback()
     visualsButton.setColour (juce::TextButton::buttonColourId,
                              visualizer.isRunning() ? juce::Colour (0xff8e44ad) : juce::Colour (0xff2c2c34));
 
+    {
+        const auto linked = engine.getLink().isEnabled();
+        const auto peers = engine.getLink().getNumPeers();
+
+        linkButton.setColour (juce::TextButton::buttonColourId,
+                              ! linked    ? juce::Colour (0xff2c2c34)
+                              : peers > 0 ? juce::Colour (0xff2e8b57) : juce::Colour (0xff4a5a50));
+        linkButton.setButtonText (peers > 0 ? "Link " + juce::String (peers) : juce::String ("Link"));
+
+        if (linked)
+            status << "  |  Link " << juce::String (engine.getLink().getTempo(), 1) << " BPM, "
+                   << (peers == 0 ? juce::String ("nobody else there") : juce::String (peers) + (peers == 1 ? " other" : " others"));
+    }
+
+    {
+        auto& lights = engine.getLights();
+        const auto lightSettings = lights.getSettings();
+        const auto wanted = lightSettings.dmx || lightSettings.os2l;
+        const auto there = (! lightSettings.dmx || lights.isDmxConnected())
+                        && (! lightSettings.os2l || lights.isOs2lConnected());
+
+        lightsButton.setColour (juce::TextButton::buttonColourId,
+                                ! wanted              ? juce::Colour (0xff2c2c34)
+                                : lights.isBlackout() ? juce::Colour (0xffc0392b)
+                                : there               ? juce::Colour (0xff2e8b57) : juce::Colour (0xff4a5a50));
+    }
+
     if (const auto visualsStatus = visualizer.getStatusMessage(); visualsStatus.isNotEmpty())
         status << "  |  " << visualsStatus;
 
@@ -653,63 +728,33 @@ bool MainComponent::keyPressed (const juce::KeyPress& key, juce::Component*)
         return true;
     }
 
-    for (const auto& binding : keyBindings)
-    {
-        if (! key.isKeyCode (binding.keyCode))
-            continue;
-
-        const auto deckIndex = visibleDecks[(size_t) binding.side];
-
-        if (binding.action == Action::deckCue)
-        {
-            // Key repeat would re-trigger cue over and over, so only the first
-            // press counts; keyStateChanged sends the matching release.
-            if (cueKeyHeld[(size_t) deckIndex] != 0)
-                return true;
-
-            cueKeyHeld[(size_t) deckIndex] = binding.keyCode;
-        }
-
-        dispatcher.dispatch ({ binding.action, deckIndex, 0, 1.0f });
-        return true;
-    }
-
-    // The number row fires the sampler pads of the bank on show, so a machine
-    // with no controller on it still has eight sounds under one hand.
-    for (int pad = 0; pad < Sampler::numPads; ++pad)
-    {
-        if (key.isKeyCode ('1' + pad))
-        {
-            dispatcher.dispatch ({ Action::samplerTrigger, 0, pad, 1.0f });
-            return true;
-        }
-    }
-
-    return false;
+    return keyboard.keyPressed (key.getTextDescription(), key.getKeyCode(), visibleDecks);
 }
 
 bool MainComponent::keyStateChanged (bool, juce::Component*)
 {
-    for (const auto& binding : keyBindings)
-    {
-        if (binding.action != Action::deckCue)
-            continue;
-
-        // Released against the deck it was pressed on, so swapping decks with
-        // a cue key held down does not leave that deck stuck in preview.
-        for (int deckIndex = 0; deckIndex < AudioEngine::numDecks; ++deckIndex)
-        {
-            auto& heldBy = cueKeyHeld[(size_t) deckIndex];
-
-            if (heldBy == binding.keyCode && ! juce::KeyPress::isKeyCurrentlyDown (heldBy))
-            {
-                heldBy = 0;
-                dispatcher.dispatch ({ Action::deckCue, deckIndex, 0, 0.0f });
-            }
-        }
-    }
-
+    keyboard.releaseKeys (juce::KeyPress::isKeyCurrentlyDown);
     return false;
+}
+
+juce::File MainComponent::keyMapFile()
+{
+    return SessionState::defaultFile().getSiblingFile ("keyboard.json");
+}
+
+void MainComponent::loadKeyMap()
+{
+    const auto file = keyMapFile();
+
+    if (! file.existsAsFile())
+        return;
+
+    KeyMap loaded;
+
+    if (const auto result = KeyMap::loadFromFile (file, loaded, keyMapNotes); result.wasOk())
+        keyboard.keyMap = loaded;
+    else
+        keyMapNotes.add (result.getErrorMessage() + " The default keys are in use.");
 }
 
 bool MainComponent::isInterestedInFileDrag (const juce::StringArray& files)
@@ -746,6 +791,9 @@ void MainComponent::restoreSettings()
     settings.applyTo (engine.getMic());
     settings.applyAuxTo (engine.getAux());
 
+    for (int i = 0; i < AudioEngine::numDecks; ++i)
+        settings.applyTurntableTo (i, engine.getTimecode (i));
+
     for (int deck = 0; deck < AudioEngine::numDecks; ++deck)
     {
         dispatcher.setTempoRange (deck, settings.tempoRanges[(size_t) deck]);
@@ -762,6 +810,8 @@ void MainComponent::restoreSettings()
         view->setKeyNotation (settings.camelotKeys);
 
     engine.setAutoGainEnabled (settings.autoGain);
+    engine.getLink().setEnabled (settings.link);
+    engine.getLights().apply (settings.lights);
 
     updateRecordingTooltip();
 
@@ -810,6 +860,9 @@ void MainComponent::saveSettings()
     state.captureFrom (engine.getMixer(), engine.getSampler());
     state.captureFrom (engine.getMic());
     state.captureAuxFrom (engine.getAux());
+
+    for (int i = 0; i < AudioEngine::numDecks; ++i)
+        state.captureTurntableFrom (i, engine.getTimecode (i));
     state.outputMode = engine.getOutputMode();
 
     for (int deck = 0; deck < AudioEngine::numDecks; ++deck)
@@ -822,9 +875,13 @@ void MainComponent::saveSettings()
     state.waveformZoomSeconds = settings.waveformZoomSeconds;
     state.camelotKeys = settings.camelotKeys;
     state.autoGain = engine.isAutoGainEnabled();
+    state.link = engine.getLink().isEnabled();
+    state.lights = engine.getLights().getSettings();
 
     if (masterFxView != nullptr)
         state.vstPluginDirectory = masterFxView->getPluginDirectory();
+
+    state.archiveFolder = settings.archiveFolder;
 
     state.writeTo (SessionState::defaultFile());
 
@@ -941,6 +998,10 @@ void MainComponent::showAudioSettings()
             explanation.setJustificationType (juce::Justification::topLeft);
             addAndMakeVisible (explanation);
 
+            controlRecords.setTooltip ("Turntables with control records, to play the decks with");
+            controlRecords.onClick = [this] { if (onControlRecords != nullptr) onControlRecords(); };
+            addAndMakeVisible (controlRecords);
+
             updateExplanation();
         }
 
@@ -968,6 +1029,9 @@ void MainComponent::showAudioSettings()
         {
             auto area = getLocalBounds().reduced (8);
 
+            controlRecords.setBounds (area.removeFromBottom (26).removeFromLeft (180));
+            area.removeFromBottom (10);
+
             auto footer = area.removeFromBottom (96);
             label.setBounds (footer.removeFromTop (20));
             routing.setBounds (footer.removeFromTop (24));
@@ -982,10 +1046,19 @@ void MainComponent::showAudioSettings()
         std::unique_ptr<juce::AudioDeviceSelectorComponent> selector;
         juce::Label label, explanation;
         juce::ComboBox routing;
+        juce::TextButton controlRecords { "Control records..." };
+        std::function<void()> onControlRecords;
     };
 
     auto content = std::make_unique<AudioSetup> (engine);
-    content->setSize (520, 540);
+    content->setSize (520, 576);
+    content->onControlRecords = [this]
+    {
+        if (timecodeWindow != nullptr)
+            timecodeWindow->toFront (true);
+        else
+            timecodeWindow = TimecodeSetupComponent::show (engine);
+    };
 
     juce::DialogWindow::LaunchOptions options;
     options.content.setOwned (content.release());
@@ -1726,6 +1799,77 @@ void MainComponent::applyVisualSettings()
         statusLabel.setText (error, juce::dontSendNotification);
 }
 
+/** Holds the karaoke lyrics. Unlike the visuals there is nothing else to
+    stop, so closing the window turns karaoke off, just as the button does. */
+class MainComponent::KaraokeWindow final : public juce::DocumentWindow
+{
+public:
+    explicit KaraokeWindow (AudioEngine& engineToRead)
+        : juce::DocumentWindow ("OpenDJ karaoke", juce::Colours::black, juce::DocumentWindow::allButtons)
+    {
+        auto* lyrics = new KaraokeComponent (engineToRead);
+        lyrics->onShownDeckChanged = [this] (int deck)
+        {
+            setName (deck < 0 ? juce::String ("OpenDJ karaoke")
+                              : "OpenDJ karaoke: deck " + juce::String::charToString ((juce::juce_wchar) ('A' + deck)));
+        };
+
+        setUsingNativeTitleBar (true);
+        setContentOwned (lyrics, false);
+        setResizable (true, false);
+        setResizeLimits (320, 240, 7680, 4320);
+        centreWithSize (800, 600);
+    }
+
+    /** Gives the screen back if it has it. Otherwise closing it while it
+        fills the screen, from its own close button or the Karaoke button on
+        another display, would leave macOS hiding the Dock and menu bar,
+        with nothing left in kiosk mode to undo it. */
+    ~KaraokeWindow() override
+    {
+        auto& desktop = juce::Desktop::getInstance();
+
+        if (desktop.getKioskModeComponent() == this)
+            desktop.setKioskModeComponent (nullptr, false);
+    }
+
+    /** Told when the window's own close button is pressed. */
+    std::function<void()> onClose;
+
+    void closeButtonPressed() override
+    {
+        setVisible (false);
+
+        if (onClose != nullptr)
+            onClose();
+    }
+};
+
+void MainComponent::toggleKaraoke()
+{
+    if (karaokeWindow != nullptr)
+    {
+        karaokeWindow.reset();
+        karaokeButton.setColour (juce::TextButton::buttonColourId, juce::Colour (0xff2c2c34));
+        return;
+    }
+
+    karaokeWindow = std::make_unique<KaraokeWindow> (engine);
+
+    // Not deleted from inside its own close button, but straight after.
+    karaokeWindow->onClose = [safe = juce::Component::SafePointer<MainComponent> (this)]
+    {
+        juce::MessageManager::callAsync ([safe]
+        {
+            if (safe != nullptr && safe->karaokeWindow != nullptr)
+                safe->toggleKaraoke();
+        });
+    };
+    karaokeWindow->setVisible (true);
+    karaokeWindow->toFront (true);
+    karaokeButton.setColour (juce::TextButton::buttonColourId, juce::Colour (0xff8e44ad));
+}
+
 void MainComponent::showVisualsWindow()
 {
     if (visualsWindow == nullptr)
@@ -1738,8 +1882,19 @@ void MainComponent::showVisualsWindow()
 void MainComponent::showMidiSettings()
 {
     juce::DialogWindow::LaunchOptions options;
-    options.content.setOwned (new MidiSetupComponent (midi));
-    options.dialogTitle = "Controller setup";
+    auto* tabs = new juce::TabbedComponent (juce::TabbedButtonBar::TabsAtTop);
+    tabs->setTabBarDepth (28);
+    tabs->setOutline (0);
+    tabs->addTab ("Controller", juce::Colour (0xff1c1c22), new MidiSetupComponent (midi), true);
+    tabs->addTab ("Keyboard", juce::Colour (0xff1c1c22),
+                  new KeyboardSetupComponent (keyboard.keyMap,
+                                              [this] { return keyboard.keyMap.saveToFile (keyMapFile()); },
+                                              keyMapNotes),
+                  true);
+    tabs->setSize (620, 608);
+
+    options.content.setOwned (tabs);
+    options.dialogTitle = "Controller and keyboard";
     options.dialogBackgroundColour = juce::Colour (0xff1c1c22);
     options.escapeKeyTriggersCloseButton = true;
     options.useNativeTitleBar = true;
@@ -1773,7 +1928,18 @@ void MainComponent::resized()
     footer.removeFromLeft (6);
     visualsButton.setBounds (footer.removeFromLeft (80));
     footer.removeFromLeft (6);
+    karaokeButton.setBounds (footer.removeFromLeft (84));
+    footer.removeFromLeft (6);
     midiSettingsButton.setBounds (footer.removeFromLeft (94));
+
+    if (linkButton.isVisible())
+    {
+        footer.removeFromLeft (6);
+        linkButton.setBounds (footer.removeFromLeft (64));
+    }
+
+    footer.removeFromLeft (6);
+    lightsButton.setBounds (footer.removeFromLeft (70));
     footer.removeFromLeft (12);
     statusLabel.setBounds (footer);
 

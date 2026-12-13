@@ -4,6 +4,14 @@
 
     Usage:  pwsh scripts/build.ps1 [-Config RelWithDebInfo] [-Clean] [-Test] [-Run [files]]
                                    [-Setup] [-Asio [path to the Steinberg ASIO SDK]]
+                                   [-BuildDir folder] [-NoOnnxRuntime]
+
+    -BuildDir builds somewhere other than build\, which is how
+    package-windows.ps1 makes a Release build without disturbing the everyday
+    one. Such a build keeps its dependencies' build trees to itself but reuses
+    the sources already fetched into external\, so it needs no network.
+    -NoOnnxRuntime leaves ONNX Runtime out even where setup-windows.ps1
+    installed it, so stems run through OpenVINO alone.
 
     A machine missing Visual Studio Build Tools or git is offered the install
     through scripts/setup-windows.ps1 before building. -Setup does only that
@@ -26,13 +34,31 @@ param(
     [switch]$Setup,
     [switch]$Asio,
     [string]$AsioSdkPath = '',
+    [string]$BuildDir = '',
+    [switch]$NoOnnxRuntime,
     [Parameter(ValueFromRemainingArguments = $true)]
     [string[]]$TrackFiles
 )
 
 $ErrorActionPreference = 'Stop'
 $repoRoot = Split-Path -Parent $PSScriptRoot
-$buildDir = Join-Path $repoRoot 'build'
+$defaultBuildDir = Join-Path $repoRoot 'build'
+$buildDir = if ($BuildDir) { [IO.Path]::GetFullPath($BuildDir, $repoRoot) } else { $defaultBuildDir }
+
+# Dependencies are fetched into external\ and built there too, so a second
+# build folder would fight the first over those build trees. Give it its own,
+# and point it at the sources already in external\ rather than fetching again.
+$fetchArgs = @()
+if ($buildDir -ne $defaultBuildDir) {
+    $fetchArgs += "-DFETCHCONTENT_BASE_DIR=$(Join-Path $buildDir '_deps')"
+    $external = Join-Path $repoRoot 'external'
+    if (Test-Path $external) {
+        foreach ($source in Get-ChildItem $external -Directory -Filter '*-src') {
+            $name = $source.Name.Substring(0, $source.Name.Length - 4).ToUpperInvariant()
+            $fetchArgs += "-DFETCHCONTENT_SOURCE_DIR_$name=$($source.FullName)"
+        }
+    }
+}
 
 # OpenVINO from winget is an MSIX package, which is not on any search path, so
 # say where it is. Nothing is passed when it is not installed; the build then
@@ -52,7 +78,11 @@ if (-not $env:OpenVINO_DIR) {
 # OpenVINO alone.
 $onnxRuntimeArgs = @()
 $onnxRuntimeRoot = Join-Path $HOME '.local\share\opendj\onnxruntime-gpu'
-if (Test-Path (Join-Path $onnxRuntimeRoot 'include\onnxruntime_cxx_api.h')) {
+if ($NoOnnxRuntime) {
+    # Passed empty rather than left out, so a build folder that had it before
+    # loses it now.
+    $onnxRuntimeArgs = @('-DOPENDJ_ONNXRUNTIME_ROOT=')
+} elseif (Test-Path (Join-Path $onnxRuntimeRoot 'include\onnxruntime_cxx_api.h')) {
     $onnxRuntimeArgs = @("-DOPENDJ_ONNXRUNTIME_ROOT=$onnxRuntimeRoot")
 }
 
@@ -134,7 +164,7 @@ if ($Clean -and (Test-Path $buildDir)) {
 }
 
 Write-Host "Configuring ($Config)..." -ForegroundColor Cyan
-& $cmake -S $repoRoot -B $buildDir @generatorArgs @asioArgs @openvinoArgs @onnxRuntimeArgs
+& $cmake -S $repoRoot -B $buildDir @generatorArgs @fetchArgs @asioArgs @openvinoArgs @onnxRuntimeArgs
 if ($LASTEXITCODE -ne 0) { throw "Configure failed with exit code $LASTEXITCODE." }
 
 Write-Host 'Building...' -ForegroundColor Cyan

@@ -2,10 +2,14 @@
   <img src="images/banner.png" alt="OpenDJ, free and open source DJ software" width="900">
 </p>
 
-| Branch | Build and tests |
-| --- | --- |
-| [`main`](https://git.interdo.me/interdome/opendj/actions?workflow=build.yml&branch=main) | [![main](https://git.interdo.me/interdome/opendj/actions/workflows/build.yml/badge.svg?branch=main)](https://git.interdo.me/interdome/opendj/actions?workflow=build.yml&branch=main) |
-| [`testing`](https://git.interdo.me/interdome/opendj/actions?workflow=build.yml&branch=testing) | [![testing](https://git.interdo.me/interdome/opendj/actions/workflows/build.yml/badge.svg?branch=testing)](https://git.interdo.me/interdome/opendj/actions?workflow=build.yml&branch=testing) |
+<div align="center">
+
+| Build | Windows | macOS Apple Silicon | macOS Intel | Fedora | Debian |
+| :--- | :---: | :---: | :---: | :---: | :---: |
+| [main](https://github.com/s4turns/opendj/actions/workflows/build.yml?query=branch%3Amain) | [![Windows on main](https://img.shields.io/github/check-runs/s4turns/opendj/main?nameFilter=windows&label=&style=flat-square)](https://github.com/s4turns/opendj/actions/workflows/build.yml?query=branch%3Amain) | [![macOS Apple Silicon on main](https://img.shields.io/github/check-runs/s4turns/opendj/main?nameFilter=macos-arm64&label=&style=flat-square)](https://github.com/s4turns/opendj/actions/workflows/build.yml?query=branch%3Amain) | [![macOS Intel on main](https://img.shields.io/github/check-runs/s4turns/opendj/main?nameFilter=macos-x86_64&label=&style=flat-square)](https://github.com/s4turns/opendj/actions/workflows/build.yml?query=branch%3Amain) | [![Fedora on main](https://img.shields.io/github/check-runs/s4turns/opendj/main?nameFilter=fedora&label=&style=flat-square)](https://github.com/s4turns/opendj/actions/workflows/build.yml?query=branch%3Amain) | [![Debian on main](https://img.shields.io/github/check-runs/s4turns/opendj/main?nameFilter=debian&label=&style=flat-square)](https://github.com/s4turns/opendj/actions/workflows/build.yml?query=branch%3Amain) |
+| [testing](https://github.com/s4turns/opendj/actions/workflows/build.yml?query=branch%3Atesting) | [![Windows on testing](https://img.shields.io/github/check-runs/s4turns/opendj/testing?nameFilter=windows&label=&style=flat-square)](https://github.com/s4turns/opendj/actions/workflows/build.yml?query=branch%3Atesting) | [![macOS Apple Silicon on testing](https://img.shields.io/github/check-runs/s4turns/opendj/testing?nameFilter=macos-arm64&label=&style=flat-square)](https://github.com/s4turns/opendj/actions/workflows/build.yml?query=branch%3Atesting) | [![macOS Intel on testing](https://img.shields.io/github/check-runs/s4turns/opendj/testing?nameFilter=macos-x86_64&label=&style=flat-square)](https://github.com/s4turns/opendj/actions/workflows/build.yml?query=branch%3Atesting) | [![Fedora on testing](https://img.shields.io/github/check-runs/s4turns/opendj/testing?nameFilter=fedora&label=&style=flat-square)](https://github.com/s4turns/opendj/actions/workflows/build.yml?query=branch%3Atesting) | [![Debian on testing](https://img.shields.io/github/check-runs/s4turns/opendj/testing?nameFilter=debian&label=&style=flat-square)](https://github.com/s4turns/opendj/actions/workflows/build.yml?query=branch%3Atesting) |
+
+</div>
 
 Free and open source DJ software, built in C++ with [JUCE](https://juce.com).
 
@@ -24,7 +28,7 @@ backspin, reverse and censor, named hot cues, a sampler with four banks that can
 a mic and an aux input, playlists and automix with smart crossfades, rekordbox import, a searchable
 track library, set recording to WAV, FLAC or MP3 with a tracklist, broadcasting to Icecast and RTMP,
 MilkDrop visuals, MIDI learn, and Roland DJ-202 support including its own audio interface and its
-platters.
+platters, with ten more controllers mapped from Mixxx's work and waiting to be tried.
 
 ## Design goals
 
@@ -39,7 +43,7 @@ platters.
 See [ROADMAP.md](ROADMAP.md) for what is done, what is left, and where to start. The short
 version: everything in the first milestone works, and most of what a VirtualDJ user would reach
 for in a set is there too. What is left is mostly checking recent work on real hardware and in real
-sets, a history and smart folders, and video.
+sets, a history and smart folders, and video, which is designed but not started.
 
 ## Using it
 
@@ -88,6 +92,13 @@ key.
 | O / P | Right deck cue / play |
 | 1 to 8 | Fire the sampler pads |
 | F11 | Full screen |
+
+All but F11 can be changed, on the **Keyboard** tab behind the **Controller** button. Choose what a key
+should do, press **Set key**, then the key, with Ctrl, Alt or Shift if you like. Left and right
+mean whichever deck is on that side of the window; A to D mean that deck wherever it is. A key on a
+fader or knob sets it to the level beside the list. Your keys are kept in `keyboard.json`, beside
+`settings.json`, and use the same action names as the mapping files. They do nothing while you are
+typing in a text box.
 
 Cue follows the behaviour DJs expect. While the deck is stopped, pressing cue sets the cue
 point and previews from it, and releasing returns and stops. While it is playing, pressing
@@ -231,7 +242,7 @@ not accept audio alone, so they need a different machine underneath: see
 A row of eight pads under the browser holds short sounds, played over whatever the decks are
 doing. Click an empty pad to load one, or drop a file onto it. Click a loaded pad to fire it,
 shift-click to stop it, and right-click for Loop, Sync, Record from a deck, Stop and Clear. The
-number keys 1 to 8 fire the same eight pads.
+number keys 1 to 8 fire the same eight pads, unless you have given them something else to do.
 
 There are four banks of eight. The Bank button under the heading puts the next bank on the pads.
 A sound keeps playing when its bank is put away, and a dot on the button means one is still
@@ -298,6 +309,104 @@ so it has to be the same device the mic is on:
 - **Audio interfaces:** many have a loopback channel pair built in, which is the simplest way to
   get a mic and the computer's audio on one device.
 
+## Karaoke
+
+**Karaoke** opens a window with the lyrics of karaoke tracks in it, for the singer's screen or a
+projector; double-click it to fill the screen. It reads CD+G, the format of karaoke discs, as it
+comes in MP3+G pairs: the song, and a `.cdg` file with the same name beside it, such as
+`Song.mp3` and `Song.cdg`. Load the song as usual; nothing else needs doing.
+
+The lyrics follow the deck rather than a clock, so they stay with the song through a cue, a loop,
+a scratch or a tempo change. With karaoke on more than one deck, the window shows the one that is
+playing and loudest on the crossfader, so mixing into the next song brings its lyrics up with it.
+Key shift moves a song into the singer's range, and the mic strip has talkover.
+
+Not yet: MP3+G in zip files (unpack them first), karaoke in the RTMP broadcast, and video. To try
+it without a karaoke disc, `scripts/make-karaoke.py` writes a `.cdg` from timed lines of text.
+
+## Ableton Link
+
+**Link**, along the bottom, shares tempo and beat with anything else on the same network that has
+Ableton Link: Live, other DJ software, drum machines, apps on a phone. It is off until you press
+it, and the number on the button is how many others are there.
+
+- Move the tempo fader of the deck the room hears and everyone follows. When somebody else changes
+  the tempo, every playing deck follows them.
+- Alone, the beat is yours, and whoever joins lands on it. If others are already playing, the
+  first track you start is brought to their tempo and beat, unless it would have to be stretched
+  by more than 16%; then it plays at its own speed and nobody is moved.
+- With no other deck to follow, **Sync** follows the session.
+
+Your decks are kept on the beat by running them up to 1% fast or slow, which cannot be heard.
+Start and stop are not shared. On a Mac, the system asks once whether OpenDJ may use the local
+network.
+
+## Lights
+
+**Lights**, along the bottom, makes lights follow the music. It is off until you turn it on, and
+there are two ways to use it.
+
+**DMX** drives the lights from OpenDJ. Choose how they are connected:
+
+| Through | What you need |
+|---|---|
+| Art-Net | A network node. **Find** looks for one, or type its address |
+| sACN (E1.31) | A network node. Nothing to type, as long as the universe matches |
+| USB Pro | Enttec's DMX USB Pro, or an interface that works the same way |
+
+Then **Add** each light: the DMX address it is set to, and what its channels do, one letter each
+in the order its manual gives them. `DRGBW` is a dimmer followed by red, green, blue and white;
+`F` holds a channel fully open, and `-` leaves one at nothing. Four shows follow the deck the
+room hears: a colour wash, a pulse on the beat, a chase, and one that follows the sound. **Early
+by** tells slow lights sooner. Art-Net counts universes from 0 and sACN from 1.
+
+**Lighting software** sends the beat to a program that runs the lights, over OS2L. It finds one
+that announces itself, or QLC+ on the same computer; otherwise type its address. The eight
+buttons press the buttons of the same name over there.
+
+Keys and controllers can do all of this with `lights.blackout`, `lights.program`,
+`lights.brightness`, `lights.button` and `lights.command`.
+
+No light flashes more than three times a second, whatever the music or the decks are doing,
+because faster flashing can set off seizures. There is no strobe.
+
+## Turntables with control records
+
+A deck can be played from a turntable with a control record, the kind Serato, Traktor and
+others sell, through an audio interface with a phono input. In **Audio setup**, turn the
+interface's inputs on and press **Control records...**. For each turntable choose its pair of
+inputs and its speed, play the record forwards with the pitch at zero, and press **Calibrate**;
+the scope should draw a ring. Then turn on **Vinyl**, there or with `deck.timecode_toggle` on a
+key or a controller.
+
+From then on the record moves the track: it plays, scratches, slows and stops as the record does,
+and the deck's tempo is the record's. Lifting the needle from a playing record leaves the music
+playing; the record picks it up again when the needle is back. Play, while the record is still,
+plays on at its last tempo. The tempo fader, the jog wheel, sync and brakes leave a deck on a
+record alone, and the **Vinyl** button on the deck hands it back to the fader.
+
+Only relative mode so far: where the needle is dropped does not choose a place in the track. It
+has been tested with signals made to behave like records, never with a turntable. Records that
+should work have a steady tone of 1000, 1300 or 2000 Hz; Traktor's MK2 records do not yet.
+`scripts/make-timecode.py` writes such a signal as a WAV, to play from a phone or a CDJ (key
+lock off) instead of a record.
+
+On Windows two turntables may need ASIO, since a WASAPI device often offers only one stereo
+pair, and Windows' sound "enhancements" should be off for the inputs.
+
+## Previewing ahead
+
+**Preview** on a deck plays another part of its track in the headphones while the deck itself plays
+on and the room hears nothing. Use it to check where a track breaks down, or how its outro sits
+against the next one. Right-click the overview waveform to choose where; the purple line shows
+where the headphones are. Without a choice it starts 32 beats ahead, or where you last previewed
+that track.
+
+With quantize on, the preview runs in step with the playing deck, so it can be heard against
+whatever that deck is synced to. It follows the tempo fader, but not key lock, stems or loops.
+While it runs it takes the place of that deck's cue in the headphones. Controllers and keys have
+`deck.preview_toggle`, `deck.preview_forward` and `deck.preview_back`.
+
 ## Headphones on a stereo interface
 
 Headphone cue normally lives on outputs 3 and 4, which a four channel interface such as the
@@ -312,8 +421,8 @@ choice is remembered.
 
 The audio device you picked, the master and headphone levels, the crossfader curve and which
 channels answer to it, the tempo fader ranges, which decks are on screen, your sampler pads,
-and the window's size and position. They live in `settings.json` beside the library database,
-as plain JSON you can edit.
+the window's size and position, and where tracks from the Internet Archive go. They live in
+`settings.json` beside the library database, as plain JSON you can edit.
 
 The decks themselves are deliberately not restored, and neither are the channel faders. Starting
 quiet, with nothing playing, is the only safe way for a DJ application to open.
@@ -331,10 +440,65 @@ Search matches every word you type against the artist, title, album and path, so
 deck that is not playing, or drag it onto the deck you meant.
 
 The database is a single SQLite file, in `~/.config/OpenDJ` on Linux. Deleting it costs you the
-analysis and nothing else.
+analysis, and the ratings, colours, hot cues and playlists kept in it.
+
+### Bringing a collection along
+
+**Import** reads what another program has made of your music:
+
+| From | What comes along |
+|---|---|
+| rekordbox, from File > Export Collection in xml format | Tags, ratings, colours, comments, beat grids, hot cues with their names, playlists |
+| iTunes or Music, from File > Library > Export Library | Tags, ratings, comments, playlists |
+| Serato, from the `_Serato_` folder in your Music folder or on your music disk | Tags, colours, comments and crates. Beat grids and hot cues with their names, from MP3 and FLAC |
+
+Only tracks that are on this computer come in. A field the other program has filled in wins over
+the one here, one it has not does not wipe it, and a playlist whose name is taken is left out. A
+beat grid that changes tempo is left to OpenDJ's analyser.
+
+### Ratings, colours, tags and covers
+
+Right-click a track, or several, for **Rating** and **Colour**. **Edit tags** opens a window for
+the title, artist, album, genre, key, comment and cover of one. Tags and covers go into the file
+itself if it is MP3 or FLAC, so other programs see them too; the audio is not touched, and neither
+is anything else in the file's tags, such as Serato's cues. Untick **Save in the music file too**
+to keep tags in OpenDJ's library only. Ratings and colours are always kept there.
+
+The cover of the track on a deck is on its platter: the one in an MP3 or FLAC, or a `cover.jpg`,
+`folder.jpg` or `front.jpg` beside the track.
 
 Tempo detection was checked against 60 tracks from a 13,000 track techno collection, and agrees
 with Mixxx on 57 of them; [ROADMAP.md](ROADMAP.md) has the detail and the method.
+
+### Music from the Internet Archive
+
+The **Internet Archive** tab beside Library and Playlists searches the
+[Internet Archive](https://archive.org)'s audio: netlabel releases, live recordings, old 78s,
+anything people have given it. Type a few words and press Return. Pick an item to see its tracks
+and its licence, then double-click a track, or press **Load**, to put it on a deck that is not
+playing. **Download** only fetches it.
+
+Fetched tracks are kept, in `Music/OpenDJ/Internet Archive` unless **Folder...** says somewhere
+else, one folder per item. That folder joins the library the first time, so a track is analysed,
+found by search and loaded from there like any other, with or without the network. A track
+already there is not fetched again. Each arrives under a temporary name and takes its own only
+once it is whole, so a lost connection never leaves half a track behind.
+
+Of the copies the Archive keeps of a track, the one it was given is fetched when a deck can play
+it, often FLAC, and otherwise its best MP3 or Ogg. Tracks longer than an hour are not offered,
+since a deck cannot load them.
+
+**Whether you may play a track to an audience is up to you.** **Only with a licence**, on by
+default, shows only items that name one, such as Creative Commons; the licence is beside every
+item, with a link to its text. Many forbid commercial use (NC), which rules out a paid gig, or
+changes (ND), which may rule out mixing. An item that names no licence is marked so. The
+Archive's own [terms](https://archive.org/about/terms.php) apply as well.
+
+Nothing is sent to the Archive until you search. Then it is sent what you typed and which items
+and tracks you open, with `OpenDJ` and its version as the program's name, as the Archive asks of
+programs. If it asks for a pause, the tab says so rather than asking again.
+
+The other services asked for in issue 31 are not here, and [ROADMAP.md](ROADMAP.md) says why.
 
 ## Recording a set
 
@@ -365,7 +529,26 @@ Mappings are JSON files in `mappings/`, not code. Copy one, change the numbers, 
 controller works without rebuilding anything. A control with a mistake in it is skipped with a
 warning shown in that panel, so one typo costs you one button rather than the whole device.
 
-A recognised controller is opened automatically at startup.
+A recognised controller is opened automatically at startup. A controller nothing recognises starts
+with no mapping, so pick one in that panel or teach it with Learn.
+
+Mappings ship for these:
+
+| Controller | Tried on the hardware |
+| --- | --- |
+| Roland DJ-202 | Yes |
+| Pioneer DDJ-FLX4, DDJ-400, DDJ-SB3 | Not yet |
+| Hercules DJControl Inpulse 200, Inpulse 300, Inpulse 500, Starlight | Not yet |
+| Numark Mixtrack Platinum FX | Not yet |
+| Denon MC4000 | Not yet |
+| Reloop Mixage | Not yet |
+
+All but the DJ-202 are translated from [Mixxx](https://mixxx.org)'s community mappings, with credit
+in each file, and each file's description lists what it leaves out. If you own one, the monitor in the
+Controller panel will show how close it is, and an issue saying so would help. Controllers that speak
+HID rather than MIDI, such as Traktor's S2 and S4, are not supported.
+
+To bring in another from Mixxx, add it to the table in `scripts/import-mixxx-mapping.py`.
 
 **Learn** teaches a mapping from the hardware. With the controller open, choose an action, the deck
 and slot if it uses them, press Learn, and press or move the control. A button is taken at once. A
@@ -379,6 +562,48 @@ Windows and macOS. Your copy takes the place of a shipped mapping with the same 
 file is never changed. Learning over a control that already does something replaces it, and Undo puts
 back the last one. Delete your copy to go back to the shipped mapping. With no mapping chosen, the first
 control you learn starts a new one named after the controller.
+
+## Installing a release
+
+Every release comes ready built for all of these systems:
+
+- **Windows** (64-bit, 10 or 11): `OpenDJ-<version>-windows-x64.zip`. Unzip it anywhere and
+  run `OpenDJ.exe`; nothing needs installing. The build is not code signed, so the first time
+  Windows may say it protected the PC: choose **More info**, then **Run anyway**.
+- **Fedora**: `opendj-<version>-1.fc<N>.x86_64.rpm`, built for the Fedora release in its name.
+  Install it with `sudo dnf install ./opendj-*.rpm`, which brings in what it needs too.
+- **macOS**, one image for each kind of Mac:
+  - Apple Silicon (M1 and later), macOS 14 or newer: `OpenDJ-<version>-macos-arm64.dmg`. It
+    separates stems on the Apple GPU, with ONNX Runtime inside the app, which needs macOS 14.
+  - Intel, macOS 12.6 or newer: `OpenDJ-<version>-macos-x86_64.dmg`, without stems, because
+    ONNX Runtime is no longer published for Intel Macs.
+
+  Drag OpenDJ into Applications. The app is not signed with an Apple Developer ID or notarized,
+  so macOS refuses it the first time: open it once, then in **System Settings → Privacy &
+  Security** choose **Open Anyway** beside OpenDJ, and confirm.
+
+The controller mappings are included. The MilkDrop presets and the stem separation model are
+not; fetch them as described under [Building](#building) for your system.
+
+Each package is made by one script, which builds in Release first:
+`pwsh scripts/package-windows.ps1`, `scripts/package-fedora.sh` (on Fedora, or with
+`--container` anywhere with Docker or Podman) and `scripts/package-macos.sh`. They leave their
+files, with SHA-256 checksums, in `dist/`. For a release, the Mac images are made with
+`scripts/package-macos.sh --arch arm64 --onnxruntime <dir>` and `--arch x86_64`, and the Fedora
+package by the **package-fedora** workflow on GitHub: started by hand from the Actions tab, it
+builds the RPM in a Fedora container, then installs it in a clean one and checks that it starts.
+
+A release goes out for every system or not at all. Before tagging one, build all four packages
+from the commit to be tagged; each script runs the tests and packs nothing if one fails. Publish
+the release once every file is there. GitHub also builds and tests every push on Windows, macOS,
+Fedora and Debian, so a problem on any of them should show long before that.
+
+Nobody needs a machine of each kind for that. The **package-windows**, **package-macos** and
+**package-fedora** workflows make the files on GitHub's, then unpack or install each one and check
+that it starts. On [GitHub](https://github.com/s4turns/opendj/actions), choose one, then **Run workflow**, and give the
+branch, tag or commit to build; the files are at the foot of the finished run. Starting one there
+takes write access. Anyone else can fork the repository, with all of its branches, turn Actions on
+in the fork, and run them there.
 
 ## Building
 
@@ -402,7 +627,7 @@ On **Fedora** the dependencies are:
 ```
 sudo dnf install -y \
     gcc-c++ cmake ninja-build git pkgconf-pkg-config \
-    alsa-lib-devel pipewire-jack-audio-connection-kit-devel sqlite-devel \
+    alsa-lib-devel pipewire-jack-audio-connection-kit-devel sqlite-devel libcurl-devel \
     freetype-devel fontconfig-devel \
     libX11-devel libXext-devel libXinerama-devel \
     libXrandr-devel libXcursor-devel libXcomposite-devel \
@@ -452,7 +677,9 @@ you fetch a library for them; `scripts/get-presets.ps1` installs 14,575 of them 
 ### macOS (Apple Silicon first)
 
 Use the separate macOS script; the Linux and Windows scripts are unchanged.
-Install Xcode or Apple's Command Line Tools (`xcode-select --install`), then:
+Install Xcode or Apple's Command Line Tools (`xcode-select --install`), which also provide git.
+`--deps` installs CMake and Ninja through [Homebrew](https://brew.sh), so install that first, or
+install CMake 3.22 or newer and Ninja yourself and skip `--deps`. Then:
 
 ```sh
 scripts/build-macos.sh --deps                  # install CMake and Ninja with Homebrew
@@ -476,20 +703,24 @@ code but cannot establish Intel hardware audio performance or driver compatibili
 an Intel Mac tester or macOS Intel CI runner is still needed for those checks.
 [Apple documents building and testing both architectures on Apple Silicon](https://developer.apple.com/documentation/apple-silicon/building-a-universal-macos-binary).
 
-The visualizer is currently unavailable on macOS. Stems are disabled by default;
+Stems are disabled by default;
 `--openvino /path/to/runtime/cmake` enables an installed OpenVINO runtime with
 libraries matching the requested architectures, and the HTDemucs model must also
 be installed. `--onnxruntime /path/to/onnxruntime-osx-arm64-1.31.0` (an unpacked
-[ONNX Runtime release](https://github.com/microsoft/onnxruntime/releases); `osx-universal2`
-for Intel or universal builds) separates on the Apple GPU and Neural Engine through
-Core ML instead, with `htdemucs_v4.onnx` from this project's `stem-model-onnx-1`
-release in `~/.local/share/opendj/models`. The runtime is copied into the app, and
+[ONNX Runtime release](https://github.com/microsoft/onnxruntime/releases); recent
+releases are for Apple Silicon only, so an Intel or universal build has no stems)
+separates on the Apple GPU and Neural Engine through Core ML instead, with
+`htdemucs_v4.onnx` from this project's `stem-model-onnx-1` release in `~/.local/share/opendj/models`. The runtime is copied into the app, and
 raises the app's minimum macOS version to its own (14.0 for 1.31). On an M5 Pro a
 six minute track separates in about 26 seconds, 2.5 times as fast as on the CPU.
 Core ML compiles the model on first use, which takes half a minute, and keeps the
 result (about 600 MB) in `~/.cache/opendj/coreml`. For RTMP broadcasting, install ffmpeg with libx264 (`brew install ffmpeg`).
 When ffmpeg lacks the optional `drawtext` filter, the static video card omits the title.
 See `scripts/build-macos.sh --help` for all options.
+
+The MilkDrop visuals behind the Visuals button are not available on macOS yet: the script builds
+without them, so there is no preset library to fetch. Linux and Windows draw them through an
+offscreen EGL or WGL context, and macOS still needs the CGL equivalent; see [ROADMAP.md](ROADMAP.md).
 
 ### Any platform, by hand
 
@@ -533,23 +764,38 @@ ctest --test-dir build --output-on-failure
 The DJ-202 is a two-deck controller with a built-in four-channel USB audio interface, which
 maps directly onto OpenDJ's master-on-1-2 and cue-on-3-4 routing.
 
-Mapped so far: play, cue, sync, key lock, headphone cue, the tempo faders, trim, all three EQ
-bands, the channel faders, the crossfader, browse, load, shift, the platters in both scratch and nudge modes, and
-the eight pads per deck as hot cues. Shift plus a pad clears that hot cue. Touching the metal
-top of a platter halts playback and drives it from your hand at 33 1/3 rpm; moving the outer
-ring instead nudges the pitch and decays back to the fader.
+Mapped: play, cue, sync, key lock, headphone cue, the tempo faders, trim, all three EQ bands,
+the filter, the channel faders, the crossfader, browse, load, shift, DECK to reach decks C and D,
+FX1 and FX2 with the DEPTH knob as echo and reverb, the sampler row and its level, and the
+platters in both scratch and nudge modes. Touching the metal top of a platter halts playback and
+drives it from your hand at 33 1/3 rpm; moving the outer ring instead nudges the pitch and decays
+back to the fader.
 
-Not yet mapped: the deck-toggle button and decks 3 and 4, the effects section, the TR-S
-sequencer, slip and vinyl mode, and the pad modes past hot cue.
+The pads follow the mode the DJ-202 is in, which it reports itself:
 
-**One thing still needs checking against real hardware:** the tempo faders are mapped inverted,
-on the assumption the DJ-202 sends its highest value at the bottom of the throw. If yours reads
-backwards, set `"inverted": false` on the two tempo fader entries in the mapping file. The
-Controller panel's monitor shows the raw values, so it takes about ten seconds to confirm.
+| Mode | Button | Pads |
+|---|---|---|
+| Hot cue | HOT CUE | Eight hot cues; shift clears one |
+| Cue loop | SHIFT + HOT CUE | Held, two beats loop from the hot cue; an empty pad sets it first |
+| Pitch play | HOT CUE twice | One hot cue at a pitch per pad. SHIFT + pad picks the cue, PARAM steps the range |
+| Loop | LOOP | 1 to 4: loops of 1, 2, 4 and 8 beats. 5 to 8: loop in, out, exit, reloop |
+| Roll | SHIFT + LOOP | 1 to 4: rolls of 1, 1/2, 1/4 and 1/8 of a beat while held |
+| Sampler | SAMPLER | The eight sampler slots; shift stops one |
+| Slicer | SHIFT + SAMPLER | Held, a pad repeats its beat of the eight around the playhead, and letting go lands in time |
+| Slicer loop | SAMPLER twice | Those eight beats loop, and a pad jumps to its beat |
+
+PARAM - and + beside the pads move a loop in the loop modes and jump four beats in the hot cue
+modes; with shift they halve and double the loop, or the jump. All of it was pressed on a DJ-202.
+
+Not mapped: the TR-S sequencer, which runs inside the DJ-202 and sends nothing for the computer
+to follow, and FX3 and FX ON/TAP, which OpenDJ's mixer has nothing to send to.
 
 Set the unit's USB mode to match your platform. On Windows use **Vendor** mode with Roland's
-driver installed, which gives you ASIO. On Linux use **Generic** mode, which is USB class
-compliant and works with ALSA and JACK with no driver at all.
+driver installed, which gives you ASIO. On Linux and on macOS use **Generic** mode, which is USB
+class compliant and needs no driver; in Vendor mode, without Roland's driver, a Mac sees neither
+its MIDI nor its audio. To change it, hold the right-hand **LOAD** while plugging the USB cable
+in, until START/STOP blinks; press **pad 1 of the right deck**, turn the selector to Generic,
+press **START/STOP**, then unplug it and plug it in again (Roland's manual, p. 15).
 
 The control assignments were derived from Roland's MIDI implementation chart and cross
 checked against the [Mixxx community mappings](https://github.com/mixxxdj/mixxx/wiki/Roland-Dj-202)

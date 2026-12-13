@@ -11,12 +11,16 @@
 #include "analysis/AnalysisCache.h"
 #include "analysis/StemQueue.h"
 #include "analysis/StemSeparator.h"
+#include "core/BeatPosition.h"
 #include "core/Deck.h"
+#include "core/LinkSession.h"
 #include "core/MicInput.h"
+#include "core/TimecodeInput.h"
 #include "core/Mixer.h"
 #include "core/OutputRouter.h"
 #include "core/Sampler.h"
 #include "core/SetRecorder.h"
+#include "light/LightController.h"
 #include "stream/Broadcaster.h"
 #include "stream/RtmpBroadcaster.h"
 #include "visual/Visualizer.h"
@@ -100,6 +104,15 @@ public:
         audio through a loopback device, laid over the mix before the mic so
         talkover ducks it along with the music. */
     MicInput& getAux() noexcept { return aux; }
+
+    /** The turntable that can drive each deck from a control record. The deck
+        follows it while Deck::isRecordControlled says so, and then its pair of
+        inputs is no longer heard through the mic or the aux: a control record
+        is a loud tone. */
+    TimecodeInput& getTimecode (int deckIndex) noexcept
+    {
+        return timecode[(size_t) juce::jlimit (0, numDecks - 1, deckIndex)];
+    }
 
     /** The most device inputs the engine reads: four pairs, enough for a mic
         and a line on any interface, and a fixed size so the audio thread
@@ -202,6 +215,28 @@ public:
         nearest, which is what somebody pressing sync means by "the other one". */
     int findSyncLeader (int followerIndex) const;
 
+    /** The tempo and beat shared with other applications through Ableton Link.
+
+        While it is on, the deck the room hears and the session are kept at one
+        tempo, whichever of the two it was that moved. Alone in the session, the
+        session's beat is laid on the deck's, so that whoever joins lands on it.
+        With others in it theirs is left be, and the decks are kept on it
+        instead, by running them a shade fast or slow. */
+    LinkSession& getLink() noexcept { return link; }
+
+    /** Matches a deck to the Link session: its tempo, and if it is playing, its
+        beat. False with nobody else in the session or no beat grid, and with
+        `maxStretch`, when the match would stretch it further than that. */
+    bool syncDeckToLink (int deckIndex, double maxStretch = 0.0);
+
+    /** Keeps the decks and the Link session together. The engine's timer calls
+        it, ten times a second. Message thread. */
+    void updateLink();
+
+    /** How far a first track will be stretched to start at the tempo of a
+        session it finds others in. Further than this, it starts at its own. */
+    static constexpr double mostLinkStretch = 0.16;
+
     /** Levels every deck's track by its measured loudness, or stops doing so. */
     void setAutoGainEnabled (bool shouldLevel);
     bool isAutoGainEnabled() const noexcept { return decks[0]->isAutoGainEnabled(); }
@@ -221,6 +256,10 @@ public:
         fader and the crossfader. Whoever is playing into the mix is who a
         master echo is meant to lock to, not whichever deck was touched last. */
     int findMasterTempoDeck() const;
+
+    /** Where that deck is on its grid, or will be so many seconds from now as
+        it is going. From atomics only, for any thread. */
+    BeatPosition getBeatPosition (double secondsAhead = 0.0) const;
 
     /** What the room is hearing, for the visuals to name: the loudest playing
         deck by its fader and the crossfader, with or without a beat grid.
@@ -343,6 +382,9 @@ public:
         having to know either end. */
     Visualizer& getVisualizer() noexcept { return visualizer; }
 
+    /** Lights: DMX from here, and beats and buttons to lighting software. */
+    LightController& getLights() noexcept { return lights; }
+
     /** Starts recording at the open device's sample rate, in the format the
         settings ask for. Returns the file, or an invalid file with `error`
         filled in. */
@@ -378,7 +420,7 @@ private:
     StemQueue::Config makeStemQueueConfig();
     void giveStemsToDecks (const juce::File& track);
 
-    std::array<juce::AudioBuffer<float>, numDecks> deckBuffers;
+    std::array<juce::AudioBuffer<float>, numDecks> deckBuffers, previewBuffers;
     juce::AudioBuffer<float> masterBuffer;
     juce::AudioBuffer<float> cueBuffer;
 
@@ -395,10 +437,40 @@ private:
     Sampler sampler;
     MicInput mic;
     MicInput aux { MicInput::Source::stereo };
+    std::array<TimecodeInput, (size_t) numDecks> timecode;
     SetRecorder recorder;
     Broadcaster broadcaster;
     RtmpBroadcaster rtmpBroadcaster;
     Visualizer visualizer;
+
+    LinkSession link;
+    LightController lights { [this] (double ahead) { return getBeatPosition (ahead); } };
+
+    /** What the audio thread needs to say where a deck is against the Link
+        session, and what it says. It cannot read an analysis for itself. */
+    struct LinkDeck
+    {
+        std::atomic<double> beatSeconds { 0.0 };        // 0 with no grid
+        std::atomic<double> firstBeatSeconds { 0.0 };
+        std::atomic<double> sessionBeats { 1.0 };       // of the session's, to one of the deck's
+        std::atomic<double> ahead { 0.0 };              // answered: beats ahead of the session
+        std::atomic<bool> startOver { true };           // the answer so far means nothing any more
+    };
+
+    std::array<LinkDeck, numDecks> linkDecks;
+
+    /** Fills in the questions, and the audio thread the answers. */
+    void describeDecksToLink (double sessionTempo);
+    void measureAgainstLink (int numSamples) noexcept;
+
+    // As they were at the last look, to tell which of the two has moved.
+    int linkLeader = -1;
+    double linkSessionTempo = 0.0;
+    double linkDeckTempo = 0.0;
+
+    double preparedSampleRate = 44100.0;
+    std::atomic<double> outputLatencySeconds { 0.0 };
+    int timerTicks = 0;
 
     std::array<std::atomic<double>, numDecks> echoBeats {};
 

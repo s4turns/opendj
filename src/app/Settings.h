@@ -12,6 +12,8 @@
 #include "core/OutputRouter.h"
 #include "core/Sampler.h"
 #include "core/SetRecorder.h"
+#include "core/TimecodeInput.h"
+#include "light/LightSettings.h"
 #include "stream/IcecastConnection.h"
 #include "stream/RtmpConnection.h"
 #include "ui/WaveformMath.h"
@@ -67,6 +69,13 @@ struct SessionState
     /** Tracks levelled by their measured loudness. Off to begin with, since it
         changes how every track in an existing set sounds. */
     bool autoGain = false;
+
+    /** In the Ableton Link session. Off to begin with: nothing should be on the
+        network without having been asked to be. */
+    bool link = false;
+
+    /** The lights: what they are, where they are, and whether they are on. */
+    LightSettings lights;
 
     /** Where the master and cue busses go. Separate pairs by default: a split
         turns the master mono and puts it in one speaker, which nobody should
@@ -127,6 +136,10 @@ struct SessionState
     /** Where to look for VST3 plugins. When empty, no plugins are scanned. */
     juce::String vstPluginDirectory;
 
+    /** Where tracks fetched from the Internet Archive are kept. Empty for the
+        usual place, in the music folder. */
+    juce::String archiveFolder;
+
     /** The mic's level, talkover and where it is heard. Whether it is on is
         deliberately not kept: an open mic in front of the speakers howls, and
         nobody should get that from opening the application. */
@@ -141,6 +154,21 @@ struct SessionState
     float auxGain = 1.0f;
     MicInput::Routing auxRouting = MicInput::Routing::everywhere;
     int auxInputPair = 1;
+
+    /** The turntable for each deck: which inputs, which speed, and the record
+        as calibration found it. Whether a deck follows its record is not kept,
+        for much the same reason as the mic: a deck that ignores Play because of
+        a turntable left on last night looks broken. */
+    struct Turntable
+    {
+        int inputPair = 0;
+        TimecodeRpm rpm = TimecodeRpm::thirtyThree;
+        double carrierAt33 = 1000.0;
+        TimecodeDirection direction = TimecodeDirection::clockwise;
+        float gateLevel = TimecodeSettings{}.gateLevel;
+    };
+
+    std::array<Turntable, Mixer::numChannels> turntables {{ { 0 }, { 1 }, { 2 }, { 3 } }};
 
     /** What the record button writes, and where. WAV by default, because a
         recording is a master to work from later rather than something to
@@ -182,6 +210,10 @@ struct SessionState
     /** The same for the aux line: level, routing and input pair, never on. */
     void captureAuxFrom (const MicInput& aux);
     void applyAuxTo (MicInput& aux) const;
+
+    /** The same for a deck's turntable. */
+    void captureTurntableFrom (int deck, const TimecodeInput& turntable);
+    void applyTurntableTo (int deck, TimecodeInput& turntable) const;
 
     /** Round trips through JSON. Anything missing keeps its default, so a file
         written by an older build still loads and only the new settings start

@@ -12,6 +12,7 @@
 #include "analysis/Stems.h"
 #include "analysis/TrackAnalysis.h"
 #include "analysis/TapTempo.h"
+#include "core/PlatterMotion.h"
 #include "core/StemEffect.h"
 
 #include <array>
@@ -161,8 +162,23 @@ public:
     bool isQuantizeEnabled() const noexcept { return quantize.load (std::memory_order_relaxed); }
 
     /** 1.0 plays at the recorded speed. Pitch follows tempo unless key lock is on. */
+    /** Ignored while a control record has the deck, since the record sets it. */
     void setTempoRatio (double ratio);
+
+    /** Whether a control record moves this deck. Whoever renders it must then
+        pass the record's motion to processBlock. Play, with the record not
+        moving, plays on at the record's last tempo, and Pause stops that; while
+        the record moves, it alone says whether the deck plays. */
+    void setRecordControlled (bool shouldBe) noexcept { recordControlled.store (shouldBe, std::memory_order_relaxed); }
+    bool isRecordControlled() const noexcept { return recordControlled.load (std::memory_order_relaxed); }
     double getTempoRatio() const noexcept { return tempoRatio.load (std::memory_order_relaxed); }
+
+    /** A touch on the speed that is nobody's tempo: what keeps a deck in step
+        with a clock that is not the sound card's. 1 is none, and it goes no
+        further than 2% either way. Not shown anywhere, and not counted in the
+        tempo. */
+    void setRateTrim (double trim) { rateTrim.store (juce::jlimit (0.98, 1.02, trim), std::memory_order_relaxed); }
+    double getRateTrim() const noexcept { return rateTrim.load (std::memory_order_relaxed); }
 
     /** With key lock on, a tempo change goes through a time stretcher and the
         pitch stays where the record put it. It is bypassed while a hand is on
@@ -332,6 +348,30 @@ public:
         without losing the mix. */
     bool beginLoopRoll (double beats);
     void endLoopRoll();
+
+    /** A loop of a given number of beats from a given point, rather than from
+        the beat behind the playhead: cue loop starts one on a hot cue, and the
+        slicer's loop is the window of beats it is cutting up. Leaves the
+        playhead alone. False without a beat grid to measure the beats by. */
+    bool setLoopFrom (double startSeconds, double beats);
+
+    /** A roll somewhere else in the track: repeats `beats` from
+        `loopStartSeconds` with the playhead put at `jumpToSeconds`, while the
+        track runs on underneath exactly as it does under any roll, and
+        endLoopRoll() lands on it. Called again while the roll is held, it moves
+        the roll and keeps the track running underneath, so a run of slicer
+        pads lands where the first one would have. Only on a playing deck,
+        since a stopped one has no music running underneath to come back to. */
+    bool beginSliceRoll (double loopStartSeconds, double beats, double jumpToSeconds);
+
+    /** Where the window of `beatsPerWindow` beats around a time starts, the
+        windows counted from the grid's downbeat so they fall on bars and
+        phrases. Negative without a beat grid. */
+    double getSliceWindowStart (double seconds, int beatsPerWindow) const;
+
+    /** Where the track is on its own timeline: under a roll or slip, where it
+        would have been, which is what the slicer cuts from. */
+    double getTimelineSeconds() const noexcept;
     bool isLoopRolling() const noexcept { return rollActive.load (std::memory_order_relaxed); }
 
     //==========================================================================
@@ -392,6 +432,42 @@ public:
     bool isCensorHeld() const noexcept { return censorHeld.load (std::memory_order_relaxed); }
 
     //==========================================================================
+    // Preview
+    //==========================================================================
+
+    /** Plays another part of the track in the headphones, with the deck itself
+        carrying on as it was: a second playhead that only the cue bus hears. It
+        runs at the deck's tempo, forwards, through loops and past hot cues as
+        though they were not there. Key lock and the stems are the deck's alone,
+        so the preview moves in pitch with the fader and is always the full mix.
+
+        With quantize on it starts on the beat, and against a playing deck in
+        step with it, so it can be listened to over whatever the deck is synced
+        to. Ends by itself at the end of the track or when another is loaded.
+        Callable from any thread. */
+    void startPreview (double seconds);
+
+    /** The same from wherever this track was last previewed, or far enough ahead
+        of the playhead to be worth hearing if it has not been. */
+    void startPreview();
+
+    void stopPreview();
+    void togglePreview();
+
+    /** Moves a running preview by a number of beats, forward for positive. It
+        keeps its place in the beat. Half a second stands in for a beat on a
+        track with no grid. */
+    void jumpPreview (double beats);
+
+    bool isPreviewing() const noexcept { return previewWanted.load (std::memory_order_acquire); }
+
+    /** Where the preview is, or a negative number when there is none. */
+    double getPreviewSeconds() const noexcept { return isPreviewing() ? previewSeconds.load (std::memory_order_relaxed) : -1.0; }
+
+    /** How far ahead of the playhead a first preview of a track starts. */
+    static constexpr double previewAheadBeats = 32.0;
+
+    //==========================================================================
     // Jog wheel
     //==========================================================================
 
@@ -434,8 +510,18 @@ public:
     void prepare (double sampleRate, int blockSize);
     void releaseResources();
 
-    /** Renders this deck into a stereo buffer, replacing its contents. */
-    void processBlock (juce::AudioBuffer<float>& destination);
+    /** Renders this deck into a stereo buffer, replacing its contents.
+
+        With a platter, a control record moves the track instead of the tempo
+        fader. Handled, the record is a hand on the platter; left to play, it is
+        the music playing, key lock and all, and its speed becomes the tempo. If
+        the signal goes while the record is playing, as when the needle is
+        lifted, the deck plays on at that tempo until the record is back. */
+    void processBlock (juce::AudioBuffer<float>& destination, const PlatterMotion* platter = nullptr);
+
+    /** Renders the preview, replacing the buffer's contents, and returns whether
+        there is one. Call after processBlock, for the same block. */
+    bool renderPreview (juce::AudioBuffer<float>& destination);
 
 private:
     /** One decoded file. Immutable once published. */
@@ -541,7 +627,17 @@ private:
     std::vector<std::unique_ptr<Track>> retired;        // under separationMutex
 
     std::atomic<bool> playing { false };
+    std::atomic<bool> recordControlled { false };
+
+    // Audio thread: what the control record did in the blocks before this one.
+    bool recordFollowed = false;    // it moved the track
+    bool recordSteady = false;      // and was playing by itself, with a signal
+    bool recordLost = false;        // its signal went while it was playing
+    bool recordHandled = false;     // a hand has it: started, stopped or scratched, not just nudged
+    double recordStretchRate = 0.0; // the record's rate as the stretcher is given it
+    double recordStretchLag = 0.0;  // how far the record is ahead of what the stretcher was fed, in samples
     std::atomic<double> tempoRatio { 1.0 };
+    std::atomic<double> rateTrim { 1.0 };
     std::atomic<double> cuePointSeconds { 0.0 };
     std::atomic<double> positionSeconds { 0.0 };
     std::atomic<double> lengthSeconds { 0.0 };
@@ -554,6 +650,9 @@ private:
 
     // Seek requests cross to the audio thread as one atomic; negative means none.
     std::atomic<double> pendingSeekSeconds { -1.0 };
+    // Set with a seek that should leave the track running underneath, as a
+    // slice roll's jump does, rather than cancel it as a seek by hand does.
+    std::atomic<bool> pendingSeekKeepsShadow { false };
 
     // True while the cue button is previewing, so releasing it stops playback.
     std::atomic<bool> previewingFromCue { false };
@@ -633,6 +732,20 @@ private:
     void feedStretcher (const Track& track, double fileToDevice,
                         const SeparatedTrack* separation, const float* stemGainTargets,
                         float stemPathTarget);
+
+    // The preview. What is wanted crosses to the audio thread as atomics; a
+    // negative seek means none. The beat length is what a seek is lined up by,
+    // or 0 for not at all, and is written before the seek it belongs to.
+    std::atomic<bool> previewWanted { false };
+    std::atomic<double> previewSeekSeconds { -1.0 };
+    std::atomic<double> previewAlignSeconds { 0.0 };
+    std::atomic<double> previewJumpSeconds { 0.0 };
+    std::atomic<double> previewSeconds { -1.0 };
+    std::atomic<double> lastPreviewSeconds { -1.0 };    // where the last one on this track began
+    const Track* previewTrack = nullptr;                // audio thread, only ever compared
+    double previewPosition = 0.0;                       // audio thread, in file samples
+    juce::SmoothedValue<float> previewGain { 0.0f };    // audio thread
+    double blockStartPosition = 0.0;                    // audio thread: the head as this block began
 
     double readPosition = 0.0;                          // audio thread, in file samples
     double deviceSampleRate = 44100.0;

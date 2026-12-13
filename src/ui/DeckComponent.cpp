@@ -4,6 +4,8 @@
 */
 
 #include "ui/DeckComponent.h"
+
+#include "library/CoverArt.h"
 #include "ui/BeatGridEditor.h"
 
 #include "ui/HotCueColours.h"
@@ -81,8 +83,10 @@ DeckComponent::DeckComponent (AudioEngine& engineToUse, int deckIndex, const juc
 
     syncButton.onClick = [this]
     {
-        // With two decks the other one is always the leader.
-        if (engine.syncDeck (index, 1 - index))
+        // With two decks the other one is always the leader, unless it has
+        // nothing playing and another application does.
+        if ((engine.findSyncLeader (index) < 0 && engine.syncDeckToLink (index))
+            || engine.syncDeck (index, 1 - index))
             updateTempoReadout();
     };
     addAndMakeVisible (syncButton);
@@ -95,6 +99,14 @@ DeckComponent::DeckComponent (AudioEngine& engineToUse, int deckIndex, const juc
     keyLockButton.setTooltip ("Key lock: the tempo fader stops changing the pitch");
     keyLockButton.onClick = [this] { deck.toggleKeyLock(); refresh(); };
     addAndMakeVisible (keyLockButton);
+
+    // Only there while a record has the deck, in the room the tempo fader then
+    // has no use for. Turned on in Control records, or from a key or a
+    // controller; pressing it hands the deck back to the fader.
+    vinylButton.setTooltip ("Vinyl: the control record on this deck's turntable moves the track. "
+                            "Blue with a signal, amber without. Press to hand the deck back to the tempo fader.");
+    vinylButton.onClick = [this] { deck.setRecordControlled (false); refresh(); };
+    addChildComponent (vinylButton);
 
     brakeButton.setTooltip ("Brake: slow to a stop, pitch falling. With Slip on, drops back in on time");
     brakeButton.onClick = [this] { deck.brake(); refresh(); };
@@ -122,6 +134,9 @@ DeckComponent::DeckComponent (AudioEngine& engineToUse, int deckIndex, const juc
         refresh();
     };
     addAndMakeVisible (echoOutButton);
+
+    previewButton.onClick = [this] { deck.togglePreview(); refresh(); };
+    addAndMakeVisible (previewButton);
 
     keyLabel.setJustificationType (juce::Justification::centred);
     keyLabel.setFont (juce::FontOptions (13.0f, juce::Font::bold));
@@ -365,6 +380,7 @@ DeckComponent::DeckComponent (AudioEngine& engineToUse, int deckIndex, const juc
     addAndMakeVisible (scrollingWave);
 
     overviewWave.onSeek = [this] (double seconds) { deck.seekToSeconds (seconds); refresh(); };
+    overviewWave.onPreview = [this] (double seconds) { deck.startPreview (seconds); refresh(); };
     addAndMakeVisible (overviewWave);
 
     refresh();
@@ -566,6 +582,32 @@ void DeckComponent::setWaveformZoom (double seconds)
     scrollingWave.setWindowSeconds (seconds);
 }
 
+void DeckComponent::reloadCover (const juce::File& file)
+{
+    if (file == shownFile)
+        loadCover();
+}
+
+void DeckComponent::loadCover()
+{
+    platter.setCover ({});
+
+    if (shownFile == juce::File())
+        return;
+
+    // From a disk that may be slow, and by then another track may be on.
+    juce::Thread::launch ([safe = juce::Component::SafePointer<DeckComponent> (this), file = shownFile]
+    {
+        const auto image = CoverArt::load (file, 256);
+
+        juce::MessageManager::callAsync ([safe, file, image]
+        {
+            if (safe != nullptr && safe->shownFile == file)
+                safe->platter.setCover (image);
+        });
+    });
+}
+
 void DeckComponent::refresh()
 {
     const auto loading = engine.isDeckLoading (index);
@@ -580,11 +622,20 @@ void DeckComponent::refresh()
         hotCueNamesDirty = true;   // a new track brings its own cue names
     }
 
+    if (const auto file = deck.getLoadedFile(); file != shownFile)
+    {
+        shownFile = file;
+        loadCover();
+    }
+
     platter.refresh (shownAnalysis);
     scrollingWave.setPosition (position, length);
     overviewWave.setPosition (position, length);
     scrollingWave.setCuePoint (deck.getCueSeconds());
     overviewWave.setCuePoint (deck.getCueSeconds());
+
+    scrollingWave.setPreviewPosition (deck.getPreviewSeconds());
+    overviewWave.setPreviewPosition (deck.getPreviewSeconds());
 
     const auto title = loading ? juce::String ("analysing...")
                                : (deck.isLoaded() ? deck.getTrackTitle() : juce::String ("empty"));
@@ -610,7 +661,7 @@ void DeckComponent::refresh()
                           deck.isPlaying() ? accentColour.darker (0.4f) : juce::Colour (0xff2c2c34));
 
     syncButton.setEnabled (engine.getEffectiveBpm (index) > 0.0
-                           && engine.getEffectiveBpm (1 - index) > 0.0);
+                           && (engine.getEffectiveBpm (1 - index) > 0.0 || engine.getLink().getNumPeers() > 0));
 
     refreshLoopControls();
     refreshHotCues();
@@ -618,6 +669,22 @@ void DeckComponent::refresh()
     slipButton.setColour (juce::TextButton::buttonColourId,
                           deck.isSlipEnabled() ? loopColour.darker (0.2f)
                                                : juce::Colour (0xff2c2c34));
+
+    // Blue while the record has the deck and can be heard, amber while it is
+    // on the record and nothing is arriving: the needle up, or a cable out.
+    const auto onRecord = deck.isRecordControlled();
+    vinylButton.setColour (juce::TextButton::buttonColourId,
+                           engine.getTimecode (index).isPresent() ? accentColour.darker (0.4f)
+                                                                  : cueColour.darker (0.3f));
+
+    // The record is the tempo fader now, and the one on screen only follows it.
+    tempoSlider.setEnabled (! onRecord);
+
+    if (vinylButton.isVisible() != onRecord)
+    {
+        vinylButton.setVisible (onRecord);
+        resized();
+    }
 
     keyLockButton.setColour (juce::TextButton::buttonColourId,
                              deck.isKeyLockEnabled() ? accentColour.darker (0.4f) : juce::Colour (0xff2c2c34));
@@ -631,6 +698,13 @@ void DeckComponent::refresh()
     lit (backspinButton, deck.isSpinningDown(), cueColour.darker (0.2f));
     lit (reverseButton, deck.isReverseEnabled(), cueColour.darker (0.2f));
     lit (censorButton, deck.isCensorHeld(), cueColour.darker (0.2f));
+    lit (previewButton, deck.isPreviewing(), juce::Colour (0xff7b3fb0));
+    previewButton.setEnabled (deck.isLoaded());
+    previewButton.setTooltip (engine.hasCueOutput()
+        ? "Preview: hear another part of this track in the headphones while it plays on. "
+          "Right-click the overview waveform to choose where"
+        : "Preview plays in the headphones, and there is no headphone output: choose one in Audio setup");
+
     lit (echoOutButton, engine.getMixer().isChannelEchoOut (index), accentColour.darker (0.4f));
 
     // The stem controls follow the engine: dead until a separation exists, and
@@ -935,7 +1009,7 @@ void DeckComponent::resized()
                                             .getUnion (hotCueButtons.back().getBounds()));
     }
 
-    // The performance effects, shared out evenly.
+    // The performance effects.
     area.removeFromTop (4);
     {
         auto effectRow = area.removeFromTop (24);
@@ -949,11 +1023,21 @@ void DeckComponent::resized()
 
         const auto buttons = { static_cast<juce::Button*> (&brakeButton), static_cast<juce::Button*> (&backspinButton),
                                static_cast<juce::Button*> (&reverseButton), static_cast<juce::Button*> (&censorButton),
-                               static_cast<juce::Button*> (&echoOutButton) };
-        const auto width = effectRow.getWidth() / (int) buttons.size();
+                               static_cast<juce::Button*> (&echoOutButton), static_cast<juce::Button*> (&previewButton) };
+
+        // By the length of the label: shared out evenly, the longest would be
+        // squeezed until it could not be read while the shortest had room over.
+        const auto share = [] (const juce::Button* button) { return button->getButtonText().length() + 4; };
+        auto sharesLeft = 0;
+
+        for (const auto* button : buttons)
+            sharesLeft += share (button);
 
         for (auto* button : buttons)
-            button->setBounds (effectRow.removeFromLeft (width).reduced (1));
+        {
+            button->setBounds (effectRow.removeFromLeft (effectRow.getWidth() * share (button) / sharesLeft).reduced (1));
+            sharesLeft -= share (button);
+        }
     }
 
     // Then the stems: the button that asks for a separation, a knob per part, the
@@ -996,6 +1080,8 @@ void DeckComponent::resized()
     auto tempoColumn = area.removeFromRight (74);
     tempoRangeBox.setBounds (tempoColumn.removeFromTop (24));
     tempoLabel.setBounds (tempoColumn.removeFromBottom (20));
+    if (vinylButton.isVisible())
+        vinylButton.setBounds (tempoColumn.removeFromBottom (28).reduced (4, 2));
     tempoSlider.setBounds (tempoColumn.reduced (12, 4));
 
     area.removeFromRight (10);

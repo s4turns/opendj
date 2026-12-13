@@ -77,12 +77,31 @@ public:
         sent, or 0 before it has said anything. padLoop reads it. */
     int getPadMode (int deckIndex) const;
 
+    /** How far the PARAM buttons jump in the hot cue modes, in beats: 4 to
+        begin with, halved and doubled with shift. */
+    double getJumpBeats (int deckIndex) const;
+
+    /** Pitch play: which hot cue the pads play, or -1 for none yet, and which
+        of the three ranges of semitones they cover: 0 up, 1 the middle, 2
+        down. */
+    int getPitchPlayCue (int deckIndex) const;
+    int getPitchPlayRange (int deckIndex) const;
+
 private:
     AudioEngine& engine;
     std::atomic<bool> shiftHeld { false };
     std::array<std::atomic<double>, AudioEngine::numDecks> tempoRangePercent;
     std::array<std::atomic<int>, AudioEngine::numDecks> fxDepthTarget {};
     std::array<std::atomic<int>, AudioEngine::numDecks> padMode {};
+    std::array<std::atomic<double>, AudioEngine::numDecks> jumpBeats;
+    std::array<std::atomic<int>, AudioEngine::numDecks> pitchPlayCue;
+    std::array<std::atomic<int>, AudioEngine::numDecks> pitchPlayRange;
+    std::array<std::atomic<int>, AudioEngine::numDecks> heldSlice;
+    std::array<std::atomic<double>, AudioEngine::numDecks> slicerLoopStart;
+
+    void changePadMode (int deckIndex, int code);
+    void pressSlice (int deckIndex, int slice, bool pressed, bool loopWindow);
+    void pressHotCueInMode (int deckIndex, int slot, bool pressed, int mode);
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (ActionDispatcher)
 };

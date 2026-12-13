@@ -527,6 +527,11 @@ void Deck::publish (std::unique_ptr<Track> newTrack)
     loopEndSeconds.store (-1.0, std::memory_order_relaxed);
     loopBeats.store (0.0, std::memory_order_relaxed);
 
+    previewWanted.store (false, std::memory_order_release);
+    previewSeekSeconds.store (-1.0, std::memory_order_relaxed);
+    previewJumpSeconds.store (0.0, std::memory_order_relaxed);
+    lastPreviewSeconds.store (-1.0, std::memory_order_relaxed);
+
     // A new track plays at its own speed. The tempo belonged to the last one:
     // a deck matched to another and then loaded with something else kept the
     // stretch, and the new track came up fast or slow until somebody noticed.
@@ -536,6 +541,7 @@ void Deck::publish (std::unique_ptr<Track> newTrack)
     lengthSeconds.store (seconds, std::memory_order_relaxed);
     cuePointSeconds.store (0.0, std::memory_order_relaxed);
     positionSeconds.store (0.0, std::memory_order_relaxed);
+    pendingSeekKeepsShadow.store (false, std::memory_order_relaxed);
     pendingSeekSeconds.store (0.0, std::memory_order_relaxed);
 
     activeTrack.store (raw, std::memory_order_release);
@@ -741,8 +747,9 @@ void Deck::cueReleased()
 void Deck::seekToSeconds (double seconds)
 {
     const auto length = getLengthSeconds();
+    pendingSeekKeepsShadow.store (false, std::memory_order_relaxed);   // a seek by hand
     pendingSeekSeconds.store (juce::jlimit (0.0, juce::jmax (0.0, length), seconds),
-                              std::memory_order_relaxed);
+                              std::memory_order_release);
 }
 
 void Deck::seekToFraction (double proportion)
@@ -941,6 +948,9 @@ double Deck::quantized (double seconds) const
 
 void Deck::setTempoRatio (double ratio)
 {
+    if (isRecordControlled())
+        return;
+
     tempoRatio.store (juce::jlimit (0.05, 4.0, ratio), std::memory_order_relaxed);
 }
 
@@ -1161,6 +1171,59 @@ bool Deck::beginLoopRoll (double beats)
     return true;
 }
 
+bool Deck::setLoopFrom (double startSeconds, double beats)
+{
+    if (! isLoaded() || beats <= 0.0 || startSeconds < 0.0)
+        return false;
+
+    const auto analysis = getAnalysis();
+
+    if (analysis == nullptr || ! analysis->hasTempo())
+        return false;
+
+    const auto length = beats * analysis->secondsPerBeat();
+
+    if (length < minimumLoopSeconds || startSeconds + length > getLengthSeconds())
+        return false;
+
+    loopStartSeconds.store (startSeconds, std::memory_order_relaxed);
+    loopEndSeconds.store (startSeconds + length, std::memory_order_relaxed);
+    loopBeats.store (beats, std::memory_order_relaxed);
+    loopEnabled.store (true, std::memory_order_relaxed);
+    return true;
+}
+
+bool Deck::beginSliceRoll (double loopStartSeconds, double beats, double jumpToSeconds)
+{
+    if (! isPlaying() || ! setLoopFrom (loopStartSeconds, beats))
+        return false;
+
+    // The flag before the seek, and released with it, so the audio thread
+    // cannot take this seek for one by hand and throw the shadow away.
+    pendingSeekKeepsShadow.store (true, std::memory_order_relaxed);
+    pendingSeekSeconds.store (juce::jlimit (0.0, getLengthSeconds(), jumpToSeconds), std::memory_order_release);
+    rollActive.store (true, std::memory_order_relaxed);
+    return true;
+}
+
+double Deck::getSliceWindowStart (double seconds, int beatsPerWindow) const
+{
+    const auto analysis = getAnalysis();
+
+    if (analysis == nullptr || ! analysis->hasTempo() || beatsPerWindow <= 0)
+        return -1.0;
+
+    const auto windowLength = beatsPerWindow * analysis->secondsPerBeat();
+    const auto windows = std::floor ((seconds - analysis->firstBeatSeconds) / windowLength);
+    return juce::jmax (0.0, analysis->firstBeatSeconds + windows * windowLength);
+}
+
+double Deck::getTimelineSeconds() const noexcept
+{
+    const auto shadow = getSlipPositionSeconds();
+    return shadow >= 0.0 ? shadow : getPositionSeconds();
+}
+
 void Deck::endLoopRoll()
 {
     if (! rollActive.exchange (false, std::memory_order_relaxed))
@@ -1256,6 +1319,8 @@ void Deck::prepare (double sampleRate, int)
     deviceSampleRate = sampleRate > 0.0 ? sampleRate : 44100.0;
     transportGain.reset (deviceSampleRate, gainRampSeconds);
     transportGain.setCurrentAndTargetValue (0.0f);
+    previewGain.reset (deviceSampleRate, gainRampSeconds);
+    previewGain.setCurrentAndTargetValue (0.0f);
     autoGainRamp.reset (deviceSampleRate, 0.02);
     autoGainRamp.setCurrentAndTargetValue (getAutoGain());
 
@@ -1285,11 +1350,12 @@ void Deck::prepare (double sampleRate, int)
 void Deck::releaseResources()
 {
     transportGain.setCurrentAndTargetValue (0.0f);
+    previewGain.setCurrentAndTargetValue (0.0f);
     stretchPrimed = false;
     silenceStemEffect();
 }
 
-void Deck::processBlock (juce::AudioBuffer<float>& destination)
+void Deck::processBlock (juce::AudioBuffer<float>& destination, const PlatterMotion* platter)
 {
     destination.clear();
     blocksProcessed.fetch_add (1, std::memory_order_relaxed);
@@ -1317,9 +1383,60 @@ void Deck::processBlock (juce::AudioBuffer<float>& destination)
 
     const auto numSamples = static_cast<juce::int64> (track->audio.getNumSamples());
 
-    const auto scratching = jogTouched.load (std::memory_order_relaxed);
     const auto ticks = jogTicks.exchange (0.0, std::memory_order_relaxed);
     const auto blockSize = destination.getNumSamples();
+
+    // Whether the control record moves the track in this block. A signal that
+    // goes while the record is playing by itself is a needle lifted, or dust,
+    // and the music carries on. One that goes as the record slows is a hand
+    // stopping it, and the deck stops with it.
+    auto following = false;
+
+    if (platter == nullptr)
+    {
+        recordFollowed = recordSteady = recordLost = false;
+    }
+    else
+    {
+        if (platter->present)
+            recordLost = false;
+        else if (recordSteady)
+            recordLost = true;
+
+        recordSteady = platter->present && platter->steady;
+        following = platter->present || (platter->turning && ! recordLost);
+
+        // The record says whether the deck plays, except that running off the
+        // end of the track stops it as it always does.
+        const auto atEnd = readPosition >= static_cast<double> (numSamples) && platter->secondsMoved >= 0.0;
+
+        if (following)
+            playing.store (platter->turning && ! atEnd, std::memory_order_relaxed);
+        else if (recordFollowed && ! recordLost)
+            playing.store (false, std::memory_order_relaxed);   // it came to rest
+
+        recordFollowed = following;
+
+        // Handled, from the moment the record goes slower than half its speed,
+        // faster than twice it, or backwards, until it is left to play again.
+        // A nudge to bring it into time stays within that, so it is the music
+        // playing, slightly faster, and not a scratch.
+        if (! following)
+            recordHandled = false;
+        else if (std::min (platter->startSpeed, platter->endSpeed) < 0.5 || std::max (platter->startSpeed, platter->endSpeed) > 2.0)
+            recordHandled = true;
+        else if (platter->steady)
+            recordHandled = false;
+    }
+
+    // A record being handled is a hand on the platter, with everything that
+    // means for slip and the end of the track. The jog wheel has no say while
+    // the record has the deck.
+    const auto scratching = platter != nullptr ? following && recordHandled
+                                               : jogTouched.load (std::memory_order_relaxed);
+
+    // A record at rest, fading out where it stopped.
+    const auto recordStill = platter != nullptr && ! following && ! playing.load (std::memory_order_relaxed);
 
     // A hand on the platter is as good as pressing play: you can scratch a
     // stopped deck, and you expect to hear it.
@@ -1333,7 +1450,7 @@ void Deck::processBlock (juce::AudioBuffer<float>& destination)
     // Anything that takes the deck back ends a brake or backspin. The level
     // carries on from wherever the fade had reached, so it cannot click.
     if (spinActive.load (std::memory_order_relaxed)
-        && (spinAsked == spinCancel || ! wantPlay || scratching))
+        && (spinAsked == spinCancel || ! wantPlay || scratching || following))
     {
         const auto fade = static_cast<float> (juce::jmin (1.0, static_cast<double> (spinSamplesLeft) / spinFadeSamples));
         transportGain.setCurrentAndTargetValue (juce::jmin (transportGain.getCurrentValue(), fade));
@@ -1348,12 +1465,27 @@ void Deck::processBlock (juce::AudioBuffer<float>& destination)
 
     if (! fadingOut)
     {
-        if (const auto seek = pendingSeekSeconds.exchange (-1.0, std::memory_order_relaxed); seek >= 0.0)
+        if (const auto seek = pendingSeekSeconds.exchange (-1.0, std::memory_order_acquire); seek >= 0.0)
         {
+            if (pendingSeekKeepsShadow.exchange (false, std::memory_order_relaxed))
+            {
+                // A slice roll's jump. The track runs on underneath from where
+                // it was, so the shadow starts here, before the head moves, or
+                // carries on if a roll already had one going.
+                if (! slipValid)
+                {
+                    slipPosition = readPosition;
+                    slipValid = true;
+                }
+            }
+            else
+            {
+                slipValid = false;   // the head was moved by hand; the shadow is stale
+            }
+
             readPosition = seek * track->sampleRate;
             stretchPrimed = false;   // whatever the stretcher holds is from the old place
             scratchTargetValid = false;
-            slipValid = false;       // the head was moved by hand; the shadow is stale
         }
     }
 
@@ -1390,10 +1522,35 @@ void Deck::processBlock (juce::AudioBuffer<float>& destination)
     }
 
     const auto fileToDevice = track->sampleRate / deviceSampleRate;
-    const auto tempoRate = fileToDevice * tempoRatio.load (std::memory_order_relaxed);
+    const auto tempoRate = fileToDevice * tempoRatio.load (std::memory_order_relaxed)
+                         * rateTrim.load (std::memory_order_relaxed);
     double rate = tempoRate;
+    double rateStep = 0.0;      // added after each sample, so a speed can change within the block
 
-    if (scratching)
+    if (following)
+    {
+        // The rate goes from the record's speed at the start of the block to its
+        // speed at the end, a little at each sample, since a step a block would
+        // be heard as stairs. A small even amount on top makes the distance
+        // exactly what the record moved, so the track cannot creep away from it.
+        const auto n = static_cast<double> (juce::jmax (1, blockSize));
+        const auto toRate = track->sampleRate / deviceSampleRate;
+        const auto moved = platter->secondsMoved * track->sampleRate;
+        const auto first = platter->startSpeed * toRate;
+
+        rateStep = (platter->endSpeed * toRate - first) / n;
+        rate = first + (moved - (n * first + rateStep * n * (n - 1.0) / 2.0)) / n;
+        pitchBend = 0.0;
+        scratchTargetValid = false;
+    }
+    else if (platter != nullptr && ! wantPlay)
+    {
+        // The record stopped, and so has the track: it fades out where it is,
+        // not some way further on.
+        rate = 0.0;
+        pitchBend = 0.0;
+    }
+    else if (scratching)
     {
         // One turn of the platter moves one turn of a record at 33 1/3 rpm, so
         // the wheel feels like vinyl rather than like a scrub bar. A still hand
@@ -1438,14 +1595,17 @@ void Deck::processBlock (juce::AudioBuffer<float>& destination)
     const auto reversed = ! scratching && (reverseOn || censoring);
 
     if (reversed)
+    {
         rate = -rate;
+        rateStep = -rateStep;
+    }
 
     // A brake starts from the speed the deck is running at, in whichever
     // direction, and a backspin starts faster and the other way. Either walks
     // the rate to zero a sample at a time, because a step a block is heard as
     // the pitch moving in stairs.
     if ((spinAsked == spinBrake || spinAsked == spinBackspin)
-        && wantPlay && ! scratching && ! spinActive.load (std::memory_order_relaxed))
+        && wantPlay && ! scratching && ! following && ! spinActive.load (std::memory_order_relaxed))
     {
         const auto isBrake = spinAsked == spinBrake;
         const auto seconds = isBrake ? brakeSeconds : backspinSeconds;
@@ -1459,7 +1619,13 @@ void Deck::processBlock (juce::AudioBuffer<float>& destination)
     const auto spinning = spinActive.load (std::memory_order_relaxed);
 
     if (spinning)
+    {
         rate = spinRate;
+        rateStep = 0.0;
+    }
+
+    // The rate across the whole block, which is what the stretcher is given.
+    const auto blockRate = rate + rateStep * (juce::jmax (1, blockSize) - 1) / 2.0;
 
     const auto trim = trimGain.load (std::memory_order_relaxed);
     const auto outChannels = juce::jmin (2, destination.getNumChannels());
@@ -1497,19 +1663,51 @@ void Deck::processBlock (juce::AudioBuffer<float>& destination)
     // the pitch on top of the shift, just as the fader always does.
     const auto keyLocked = keyLock.load (std::memory_order_relaxed);
     const auto shift = keyShift.load (std::memory_order_relaxed);
+    //
+    // A record is never at exactly its own speed, so with one it is not bypassed
+    // for being close: that would come and go many times a minute. It is only
+    // there while the record is left to play.
+    const auto recordLeftToPlay = following ? platter->steady : ! recordStill;
     const auto stretching = ! scratching
                          && ! reversed
                          && ! spinning
+                         && recordLeftToPlay
                          && stretcher != nullptr
                          && outChannels == 2
-                         && (shift != 0 || (keyLocked && std::abs (rate - fileToDevice) > 1.0e-6));
+                         && (shift != 0 || (keyLocked && (following || std::abs (blockRate - fileToDevice) > 1.0e-6)));
 
     startStemEffect (separation, stretching);
 
     if (stretching)
     {
-        const auto pitchScale = std::pow (2.0, shift / 12.0) * (keyLocked ? 1.0 : rate / fileToDevice);
-        renderStretched (*track, destination, rate, fileToDevice, pitchScale, separation, stemGainTarget, stemPathTarget);
+        auto stretchRate = blockRate;
+
+        if (following)
+        {
+            // A record wanders either side of its speed from block to block,
+            // and a stretcher told to go one side of its own speed and then the
+            // other, block after block, gets the pitch wrong. So it is given a
+            // rate that holds, changed only when the record has really changed
+            // speed, or when what is heard has fallen half a millisecond behind
+            // the record or got as far ahead. Closing that over a second is too
+            // slow a change to hear.
+            if (! stretchPrimed)
+            {
+                recordStretchRate = blockRate;
+                recordStretchLag = 0.0;
+            }
+
+            const auto wanted = blockRate + recordStretchLag / deviceSampleRate;
+
+            if (std::abs (wanted - recordStretchRate) > 0.0005 * fileToDevice)
+                recordStretchRate = wanted;
+
+            stretchRate = recordStretchRate;
+            recordStretchLag += (blockRate - stretchRate) * blockSize;
+        }
+
+        const auto pitchScale = std::pow (2.0, shift / 12.0) * (keyLocked ? 1.0 : stretchRate / fileToDevice);
+        renderStretched (*track, destination, stretchRate, fileToDevice, pitchScale, separation, stemGainTarget, stemPathTarget);
     }
     else
     {
@@ -1532,6 +1730,7 @@ void Deck::processBlock (juce::AudioBuffer<float>& destination)
 
     auto position = readPosition;
     auto peak = 0.0f;
+    blockStartPosition = readPosition;
 
     // Whether this is the last block before a censor, a reverse or a backspin
     // lands back on the timeline. Landing is a jump to another part of the track,
@@ -1600,13 +1799,19 @@ void Deck::processBlock (juce::AudioBuffer<float>& destination)
         position += rate;
 
         // A hand on the platter beats a loop: direct manipulation should never
-        // be fenced in by something set earlier.
-        if (! scratching)
+        // be fenced in by something set earlier. A record going forwards is
+        // held in it all the same, as a record starting up would otherwise run
+        // out past the end and jump back once it had reached speed.
+        if (! scratching || (platter != nullptr && rate >= 0.0))
             wrapIntoLoop (position, rate, *track);
 
         if (spinning && spinSamplesLeft > 0)
         {
             rate = --spinSamplesLeft > 0 ? rate + spinRateStep : 0.0;
+        }
+        else
+        {
+            rate += rateStep;
         }
     }
 
@@ -1710,8 +1915,180 @@ void Deck::processBlock (juce::AudioBuffer<float>& destination)
 
     readPosition = position;
     positionSeconds.store (position / track->sampleRate, std::memory_order_relaxed);
+
+    // A record left to play sets the tempo, so that the BPM shown, sync, Link
+    // and the echo times all follow it. Only a real change is stored, since it
+    // is read all over and the half-second average still wanders a little.
+    if (following && platter->steady)
+    {
+        const auto tempo = juce::jlimit (0.05, 4.0, platter->steadySpeed);
+
+        if (std::abs (tempo - tempoRatio.load (std::memory_order_relaxed)) > 0.0005 * tempo)
+            tempoRatio.store (tempo, std::memory_order_relaxed);
+    }
+
     peakLevel.store (juce::jmax (peak, peakLevel.load (std::memory_order_relaxed)),
                      std::memory_order_relaxed);
+}
+
+//==============================================================================
+// Preview
+//==============================================================================
+
+void Deck::startPreview (double seconds)
+{
+    if (! isLoaded())
+        return;
+
+    const auto analysis = getAnalysis();
+    const auto align = isQuantizeEnabled() && analysis != nullptr && analysis->hasTempo();
+
+    // On a playing deck the lining up is done as the seek is taken, against
+    // where the playhead is at that moment rather than where it was when the
+    // button went down.
+    if (align && ! isPlaying())
+        seconds = quantized (seconds);
+
+    seconds = juce::jlimit (0.0, juce::jmax (0.0, getLengthSeconds()), seconds);
+
+    lastPreviewSeconds.store (seconds, std::memory_order_relaxed);
+    previewJumpSeconds.store (0.0, std::memory_order_relaxed);
+    previewAlignSeconds.store (align ? analysis->secondsPerBeat() : 0.0, std::memory_order_relaxed);
+    previewSeconds.store (seconds, std::memory_order_relaxed);
+    previewSeekSeconds.store (seconds, std::memory_order_release);
+    previewWanted.store (true, std::memory_order_release);
+}
+
+void Deck::startPreview()
+{
+    if (const auto last = lastPreviewSeconds.load (std::memory_order_relaxed); last >= 0.0)
+    {
+        startPreview (last);
+        return;
+    }
+
+    const auto analysis = getAnalysis();
+    const auto beat = analysis != nullptr && analysis->hasTempo() ? analysis->secondsPerBeat() : 0.5;
+    const auto length = getLengthSeconds();
+    const auto position = getPositionSeconds();
+    const auto ahead = position + previewAheadBeats * beat;
+
+    // With less than that left there is still something to hear, half way
+    // through what there is.
+    startPreview (ahead < length ? ahead : (position + length) * 0.5);
+}
+
+void Deck::stopPreview()
+{
+    previewWanted.store (false, std::memory_order_release);
+}
+
+void Deck::togglePreview()
+{
+    if (isPreviewing())
+        stopPreview();
+    else
+        startPreview();
+}
+
+void Deck::jumpPreview (double beats)
+{
+    if (! isPreviewing())
+        return;
+
+    const auto analysis = getAnalysis();
+    const auto seconds = beats * (analysis != nullptr && analysis->hasTempo() ? analysis->secondsPerBeat() : 0.5);
+
+    // Added up, so that two quick presses go twice as far.
+    auto current = previewJumpSeconds.load (std::memory_order_relaxed);
+
+    while (! previewJumpSeconds.compare_exchange_weak (current, current + seconds, std::memory_order_relaxed))
+        ;
+}
+
+bool Deck::renderPreview (juce::AudioBuffer<float>& destination)
+{
+    auto* track = activeTrack.load (std::memory_order_acquire);
+    const auto wanted = previewWanted.load (std::memory_order_acquire);
+
+    // The place belonged to the old track, and what is left of the fade would
+    // be a scrap of the new one.
+    if (track != previewTrack)
+    {
+        previewTrack = track;
+        previewGain.setCurrentAndTargetValue (0.0f);
+    }
+
+    const auto silent = previewGain.getCurrentValue() <= 0.0f;
+
+    if (track == nullptr || (! wanted && silent))
+        return false;
+
+    const auto numSamples = static_cast<juce::int64> (track->audio.getNumSamples());
+    const auto lengthInSamples = static_cast<double> (numSamples);
+
+    // A move waits for the fade down, then the new place fades up. Both are
+    // short enough to be heard as a cut without a click in it.
+    auto seek = previewSeekSeconds.load (std::memory_order_acquire);
+
+    if (wanted && silent)
+    {
+        if (seek >= 0.0)
+        {
+            previewPosition = seek * track->sampleRate;
+
+            if (const auto beat = previewAlignSeconds.load (std::memory_order_relaxed) * track->sampleRate;
+                beat > 0.0 && isPlaying())
+            {
+                previewPosition = blockStartPosition
+                                + std::round ((previewPosition - blockStartPosition) / beat) * beat;
+
+                if (previewPosition < 0.0)
+                    previewPosition += beat;
+                else if (previewPosition >= lengthInSamples)
+                    previewPosition -= beat;
+            }
+
+            // Unless another came in meanwhile, which is for next time round.
+            previewSeekSeconds.compare_exchange_strong (seek, -1.0, std::memory_order_relaxed);
+        }
+
+        // A jump past either end is refused rather than cut short, which would
+        // lose its place in the beat.
+        if (const auto jump = previewJumpSeconds.exchange (0.0, std::memory_order_relaxed) * track->sampleRate;
+            previewPosition + jump >= 0.0 && previewPosition + jump < lengthInSamples)
+            previewPosition += jump;
+    }
+
+    const auto moving = previewSeekSeconds.load (std::memory_order_relaxed) >= 0.0
+                     || std::abs (previewJumpSeconds.load (std::memory_order_relaxed)) > 0.0;
+
+    previewGain.setTargetValue (wanted && ! moving ? trimGain.load (std::memory_order_relaxed) * getAutoGain() : 0.0f);
+
+    const auto rate = track->sampleRate / deviceSampleRate * tempoRatio.load (std::memory_order_relaxed)
+                    * rateTrim.load (std::memory_order_relaxed);
+    const float* source[2] = { track->audio.getReadPointer (0), track->audio.getReadPointer (1) };
+    const auto outChannels = juce::jmin (2, destination.getNumChannels());
+
+    destination.clear();
+
+    for (int i = 0; i < destination.getNumSamples(); ++i)
+    {
+        const auto gain = previewGain.getNextValue();
+
+        for (int ch = 0; ch < outChannels; ++ch)
+            destination.setSample (ch, i, interpolate (source[ch], numSamples, previewPosition) * gain);
+
+        previewPosition += rate;
+    }
+
+    if (previewPosition >= lengthInSamples)
+        previewWanted.store (false, std::memory_order_release);
+
+    if (! moving)
+        previewSeconds.store (previewPosition / track->sampleRate, std::memory_order_relaxed);
+
+    return true;
 }
 
 //==============================================================================

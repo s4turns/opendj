@@ -18,6 +18,7 @@ struct TrackTags
     juce::String album;
     juce::String genre;
     juce::String key;             ///< as written in the file, e.g. "Am" or "8A"
+    juce::String comment;
     double bpm = 0.0;             ///< the tagged tempo, which is a claim, not a measurement
     double durationSeconds = 0.0;
     double sampleRate = 0.0;

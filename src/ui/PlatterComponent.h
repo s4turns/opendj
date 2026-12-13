@@ -32,6 +32,10 @@ public:
     /** Pulls position and beat phase from the deck. Driven by the shell timer. */
     void refresh (const std::shared_ptr<const TrackAnalysis>& analysis);
 
+    /** The track's cover, for the label in the middle. None is a null image,
+        and the deck's letter is there instead. */
+    void setCover (const juce::Image& image);
+
     void paint (juce::Graphics& g) override;
 
 private:
@@ -49,6 +53,7 @@ private:
 
     Deck& deck;
     juce::String name;
+    juce::Image cover;
 
     double displayedAngle = 0.0;
     double lastDragAngle = 0.0;

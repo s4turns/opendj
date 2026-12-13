@@ -60,12 +60,22 @@ public:
         Returns the device name, or an empty string if nothing matched. */
     juce::String openFirstRecognisedDevice();
 
+    /** What the last openFirstRecognisedDevice saw: every input by name, every
+        mapping with the names it answers to, and what came of it. A controller
+        that is not picked up is otherwise a report nobody can act on, since
+        whether the port was missing, named differently or the mappings were
+        not found all look the same from outside. Message thread. */
+    juce::String getRecognitionReport() const { return recognitionReport; }
+
     //==========================================================================
     // Mappings
     //==========================================================================
 
     /** Loads every .json mapping in a folder. Returns how many loaded. */
     int loadMappingsFromFolder (const juce::File& folder);
+
+    /** Selects the mapping that recognises a device's name, or none if none does. */
+    void chooseMappingFor (const juce::String& deviceName);
 
     juce::StringArray getMappingNames() const;
 
@@ -148,6 +158,7 @@ private:
     std::unique_ptr<juce::MidiInput> midiInput;
     std::unique_ptr<juce::MidiOutput> midiOutput;
     juce::String openDeviceName;
+    juce::String recognitionReport;         // message thread
 
     // The MIDI thread reads these as messages arrive, and learning now changes
     // them while it does. Never touched by the audio thread, and only ever waited

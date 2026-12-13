@@ -1,29 +1,35 @@
-name: package
+name: package-fedora
 
-# Builds the Fedora package for a release, started by hand from the Actions
-# tab (or the API) on the commit being released. Not on every push: it is a
-# Release build with every test, and a release is the only thing that needs it.
-#
-# Fedora is built here rather than on a developer's machine because the
-# runner is an x86_64 Linux box already: a Mac or a Windows desktop would need
-# Docker or Podman and, on Apple Silicon, an emulated x86_64 Fedora as well.
+# Builds the Fedora package for a release on one of GitHub's machines, started
+# by hand like package-windows and package-macos beside it, so that all of a
+# release's files come from one place.
 on:
   workflow_dispatch:
     inputs:
+      ref:
+        description: Branch, tag or commit to build
+        default: testing
+        required: true
       fedora:
         description: Fedora release to build for
         default: "44"
+        required: true
+
+permissions:
+  contents: read
 
 jobs:
   rpm:
     runs-on: ubuntu-latest
-    container: fedora:${{ inputs.fedora || '44' }}
+    container: fedora:${{ inputs.fedora }}
+    timeout-minutes: 90
     steps:
-      # The stock image has neither node nor git, which actions/checkout needs.
-      - name: Install node and git so the checkout action can run
-        run: dnf install -y nodejs git
+      - name: Install git so the checkout makes a real clone
+        run: dnf install -y git
 
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref }}
 
       # Installs its own build dependencies, builds in Release, runs every
       # test, and packs dist/opendj-<version>-1.fc<N>.x86_64.rpm with a
@@ -31,24 +37,23 @@ jobs:
       - name: Build, test and pack
         run: scripts/package-fedora.sh
 
-      - uses: actions/upload-artifact@v3
+      - uses: actions/upload-artifact@v7
         with:
-          name: rpm
+          name: fedora-x86_64
           path: dist/
+          if-no-files-found: error
 
   # A second, clean container: what someone installing the package gets, with
   # none of the build's libraries around to hide a missing dependency.
   install:
     needs: rpm
     runs-on: ubuntu-latest
-    container: fedora:${{ inputs.fedora || '44' }}
+    container: fedora:${{ inputs.fedora }}
+    timeout-minutes: 30
     steps:
-      - name: Install node so the artifact action can run
-        run: dnf install -y nodejs
-
-      - uses: actions/download-artifact@v3
+      - uses: actions/download-artifact@v8
         with:
-          name: rpm
+          name: fedora-x86_64
           path: dist
 
       - name: Check the checksum

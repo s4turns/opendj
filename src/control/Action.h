@@ -48,6 +48,12 @@ enum class Action
     deckSelect,
     deckSwap,
     deckSlipToggle,     ///< the music keeps running under a scratch or a loop
+    deckTimecodeToggle, ///< a control record on the deck's turntable moves the track, or stops doing so
+
+    // Hearing another part of the track in the headphones while it plays on.
+    deckPreviewToggle,
+    deckPreviewForward, ///< slot is an index into loopBeatsForSlot(), as for a beat jump
+    deckPreviewBack,
 
     // Continuous deck controls, value normalised 0 to 1 unless noted.
     deckTempo,          ///< 0 is the slowest end of the fader, 1 the fastest
@@ -88,8 +94,9 @@ enum class Action
 
     /** Which mode a controller's pads are in, as the controller reports it:
         the value is the code it sent, over 127. Stored per deck and read by
-        padLoop, the way channelFxSelect is read by channelFxDepth; nothing in
-        the engine changes. */
+        padLoop, padSample, padParam and the hot cue pads, the way
+        channelFxSelect is read by channelFxDepth. Changing to the slicer's
+        loop mode sets that loop, and leaving it takes it away again. */
     padMode,
 
     /** Pads 1 to 4 of a loop section whose meaning depends on padMode: a loop
@@ -97,6 +104,23 @@ enum class Action
         a beat for as long as the pad is held in roll mode. slot picks the pad,
         0 to 3. */
     padLoop,
+
+    /** Pads 1 to 8 of a sampler section whose meaning depends on padMode: the
+        sampler's pads, shift stopping one, or in slicer mode a slice of the
+        playing track. The DJ-202's slicer modes send the sampler's notes, so
+        only the mode tells them apart. slot picks the pad, 0 to 7. */
+    padSample,
+
+    /** The PARAM - and + buttons beside a mode's pads, whose meaning depends
+        on padMode: moving a loop in loop and roll modes, a beat jump in the
+        hot cue modes, the range of pitch play in pitch play. slot 0 is -, 1
+        is +. */
+    padParam,
+
+    /** The same buttons with shift held, which the DJ-202 sends as notes of
+        their own: a loop halved or doubled, or the beat jump made shorter or
+        longer. slot 0 is -, 1 is +. */
+    padParamShift,
 
     // Loops. slot is an index into the beat lengths in loopBeatsForSlot().
     loopIn,
@@ -176,6 +200,15 @@ enum class Action
     // Aux line, such as browser audio. deck and slot are unused.
     auxToggle,          ///< press turns the aux on or off
     auxGain,            ///< the aux's level; 0.5 is unity, 1 about +6 dB
+
+    linkToggle,         ///< press joins or leaves the Ableton Link session
+
+    // Lights. deck is unused.
+    lightBlackout,      ///< press puts the lights out, or lets them back on
+    lightProgram,       ///< press picks what they do: slot 0 wash, 1 pulse, 2 chase, 3 sound
+    lightBrightness,    ///< how bright they are, all of them
+    lightButton,        ///< button `slot` of the lighting software, for as long as it is held
+    lightCommand,       ///< sends the lighting software a value, as command `slot`
 
     // Track browser. deck and slot are unused.
     browseScroll,       ///< value is signed rows to move the selection, not normalised

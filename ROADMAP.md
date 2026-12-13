@@ -21,7 +21,7 @@ that was listed after it except video.
 
 | # | Item | Status | Where it lives |
 | :---: | --- | :---: | --- |
-| 1 | Build system, GPLv3, CI | ✅ | `CMakeLists.txt`, `scripts/`, `.gitea/workflows/` |
+| 1 | Build system, GPLv3, CI | ✅ | `CMakeLists.txt`, `scripts/`, `.github/workflows/` |
 | 2 | Audio device setup, master and cue routing | ✅ | `src/core/AudioEngine.*`, `src/core/OutputRouter.*` |
 | 3 | Decks: load, play, pause, cue | ✅ | `src/core/Deck.*` |
 | 4 | Tempo fader | ✅ | `src/core/Deck.*`, `src/ui/DeckComponent.*` |
@@ -61,7 +61,14 @@ that was listed after it except video.
 | Stem separation | ✅ | `src/analysis/StemSeparator.*`, `StemDsp.*`, a knob per stem |
 | Stem pads, an effect on one stem, preparing ahead (#22) | 🚧 | `Deck::setStemFxEnabled` and friends, `src/ui/StemPrepareMenu.h`. Tested with hand-built stems and a stand-in separator; not yet run with a real separation model |
 | MIDI learn (#19) | 🚧 | `src/control/MidiLearn.*`, in the Controller panel. Tested with messages fed in where a device delivers them; not yet on a controller |
-| rekordbox import (#23) | ✅ | `src/library/RekordboxImport.*`: grids, hot cues, playlists, colours, ratings and comments |
+| Ableton Link (#29) | 🚧 | `src/core/LinkSession.*`, `AudioEngine::updateLink`. Two engines find each other and keep tempo and beat over the network. Not yet tried with another application |
+| Lights (#32) | 🚧 | `src/light/`, `src/ui/LightsComponent.*`. DMX over Art-Net, sACN and USB Pro, and OS2L. Not yet tried with real lights |
+| Control records (#30) | 🚧 | `src/core/TimecodeTracker.*`, `TimecodeInput.*`, `Deck::processBlock`'s platter, `src/ui/TimecodeSetupComponent.*`. Relative mode only. Tested with synthesised records, not yet with a turntable |
+| Sandbox preview (#26) | ✅ | `Deck::startPreview`, `Deck::renderPreview`: a second playhead on the cue bus alone. The master is the same to the sample with one running. Not yet heard on real headphones |
+| Keyboard shortcuts of your own (#27) | ✅ | `src/control/KeyMap.*`, `src/ui/KeyboardSetupComponent.*`: any key on any action a button can do |
+| Controllers beyond the DJ-202 (#4) | 🚧 | Ten mappings in `mappings/`, translated from Mixxx's by `scripts/import-mixxx-mapping.py`. Tested by reading them back, not yet on any of the hardware. See Controllers below |
+| Library import (#23) | ✅ | `src/library/`: `RekordboxImport.*` with grids, hot cues, playlists, colours, ratings and comments; `ITunesImport.*` with ratings, comments and playlists; `SeratoImport.*` with crates, colours, grids and hot cues. Serato's format is undocumented and follows Mixxx's reading of it; not yet tried on a real Serato library |
+| Tag editor and cover art (#23) | ✅ | `src/library/TagWriter.*` and `CoverArt.*`, `src/ui/TagEditorComponent.*`. Written into MP3 and FLAC, whose audio and other tags are kept to the byte; other kinds are kept in the library |
 | Stems on the GPU (#36) | ✅ | `src/analysis/StemModel.*`: ONNX Runtime with CUDA on an NVIDIA card, OpenVINO on Intel graphics or the CPU. A five minute track takes 27 s on an RTX 4070 against 118 s on the CPU. Core ML on a Mac: a six minute track takes about 26 s on an M5 Pro, 2.5 times as fast as its CPU |
 | Record the master output | ✅ | `src/core/SetRecorder.*`: WAV, FLAC or MP3, with a tracklist |
 | Split output cue | ✅ | `src/core/OutputRouter.*`, headphones on a stereo interface |
@@ -69,7 +76,8 @@ that was listed after it except video.
 | Broadcasting to Icecast | ✅ | `src/stream/`, verified against a real Icecast 2.4.4 |
 | Broadcasting to YouTube and Twitch | 🚧 | `src/stream/RtmpBroadcaster.*`, `RtmpConnection.*`. The loopback test against ffmpeg's own listener passes 20 runs in 20 on Linux and 5 in 5 on Windows; never tried against a real platform |
 | MilkDrop visuals | ✅ | `src/visual/Visualizer.*`, `src/ui/VisualizerComponent.*`. projectM v4 on an offscreen context, in a window of its own and in the RTMP broadcast. EGL on Linux, WGL on Windows. `NowPlayingOverlay` draws the title and what is coming up over it for 15 seconds |
-| Video | ⬜ | Playing video files, as opposed to drawing visuals. Very large. Probably a separate project |
+| Karaoke (#8) | ✅ | `src/visual/CdgTrack.*`, `src/ui/KaraokeComponent.*`: CD+G from MP3+G pairs, in a window of its own, following the deck. Checked picture for picture against FFmpeg; not yet with a real disc's rip |
+| Video (#8) | ⬜ | Playing video files, as opposed to drawing visuals. Designed in "Video and karaoke" below, not started |
 
 ## What to pick up next
 
@@ -77,10 +85,11 @@ that was listed after it except video.
 | --- | --- |
 | History and smart folders (#11) | The biggest gap left in the VirtualDJ comparison below. `tracks.last_played_at` exists but nothing writes it |
 | Hands-on checks of recent work | Stem pads and stem FX with a real separation model, MIDI learn on a real controller, the new effects and key tools heard in a set, auto gain across a real collection, the aux input with a real source. All are tested by measurement; none has been used in anger |
-| DJ-202 pad modes on the hardware, then the rest (#6) | Loop, roll and sampler modes are mapped from Mixxx's DJ-202 script and need pressing on the controller. Cue loop, pitch play, slicer, the parameter buttons and the TR-S sequencer are not mapped |
+| The controllers from Mixxx, on the hardware (#4) | None of the ten has been touched by anyone yet. Device name hints, tempo direction, platter feel and the lights all need someone with the controller |
+| More controllers (#4) | The Numark Mixtrack Platinum FX, Pioneer DDJ-SB3 and Hercules Inpulse 500 are translated from their scripts. Next of the ones that live almost entirely in Mixxx's JavaScript: Numark Party Mix and DJ2GO2 Touch, Roland DJ-505, Denon MC7000. HID and bulk USB controllers, such as Traktor's S2 and S4, need a layer OpenDJ does not have |
 | Arch | `scripts/build.sh` knows the Arch packages but has never been run there |
-| macOS hardware coverage | Apple Silicon builds, tests and opens with CoreAudio. Intel hardware and the DJ-202 on macOS still need checking; see Platforms below |
-| Video (#8) | Playing video files is unstarted, and probably its own project. The visualiser is separate and built |
+| macOS hardware coverage | Apple Silicon builds, tests and opens with CoreAudio. The DJ-202 works in its Generic USB mode, MIDI and audio both. Intel hardware still needs checking; see Platforms below |
+| Video (#8) | Designed in "Video and karaoke" below. Next is `PictureOutput`, which puts karaoke in the broadcast too, then measuring the MJPEG conversion before any video is played |
 | The visualiser on macOS | Linux and Windows have an offscreen context, from EGL and WGL. macOS needs the CGL equivalent, and nothing there has been tried at all |
 | RTMP against a real YouTube or Twitch account | Verified so far only against ffmpeg's own loopback RTMP listener; the handshake has never reached an actual platform |
 
@@ -103,7 +112,7 @@ Some of it is partly there already: pitch bend through the jog wheel's nudge.
 | Key tools (#16) | Key shift in semitones, key match between decks, Camelot display, harmonic hints in the browser | Done: all four. Hints are colours on the Key column rather than a filter. Measured by counting the pitch that comes out on test tones; not yet heard on music |
 | Auto gain (#17) | Tracks levelled by measured loudness | Done. Readings agree with ffmpeg's `ebur128` to within 0.05 LU on three test tracks, not yet tried across a real collection |
 | Vocal-aware automix (#37) | Transitions that keep two vocals from overlapping | Vocals are kept apart, levels matched, and sections read from energy and vocals; not yet heard through a whole set. Sections come from energy, not from recognising repeated material, so a verse and a chorus of the same fullness look alike without stems |
-| MIDI learn and more controllers (#19, #4) | Hundreds of controllers mapped out of the box, and a mapper that learns a control from the hardware | Learn is done, from the Controller panel, tested with messages fed in at the point a device delivers them and not yet on a controller. One mapping ships, written by hand |
+| MIDI learn and more controllers (#19, #4) | Hundreds of controllers mapped out of the box, and a mapper that learns a control from the hardware | Learn is done, from the Controller panel, tested with messages fed in at the point a device delivers them and not yet on a controller. Eleven mappings ship: the DJ-202, written by hand, and ten translated from Mixxx, not yet tried on their hardware |
 
 ### Expected by regular users
 
@@ -111,20 +120,20 @@ Some of it is partly there already: pitch bend through the jog wheel's nudge.
 | --- | --- |
 | A deeper sampler (#21) | Done: four banks of eight pads, recording a sample from a deck (its loop or whole bars, on the grid), and pads synced to the music's tempo. Sync changes speed and pitch together; it does not yet start a sample on the beat |
 | More from stems (#22) | Done: separating ahead of time from the library and playlists, four stem pads, and an echo, reverb or low pass on one stem. Tested with stems built by hand and a stand-in separator; no separation model has been run on this work |
-| Library import and metadata (#23) | iTunes and Music and Serato libraries; a tag editor; cover art. rekordbox collections import from their XML (`src/library/RekordboxImport.*`), with grids, hot cues, playlists, colours, ratings and comments, which the library now keeps |
-| Sandbox (#26) | Previewing a later moment in the headphones while the master plays on |
-| Keyboard mapper (#27) | Shortcuts of your own; today there are only Q, W, O, P and the number row |
-| Ableton Link (#29) | Tempo shared with other applications and devices |
-| Timecode vinyl (#30) | Decks driven by real turntables or CDJs |
+| Library import and metadata (#23) | Done: rekordbox, iTunes and Music, and Serato; a tag editor; covers; ratings, colours and comments. Left: covers in M4A, and tags written into M4A, Ogg, WAV and AIFF |
+| Sandbox (#26) | Done: Preview on each deck, in step with it when quantize is on. It does not go through key lock |
+| Keyboard mapper (#27) | Done: the Keyboard tab behind the Controller button, saved in `keyboard.json` |
+| Ableton Link (#29) | Done: tempo and beat, both ways. Tested between two engines over the network, not yet with Live or anything else |
+| Timecode vinyl (#30) | Relative mode done: a control record moves the deck, with calibration, a scope and a meter. Left: absolute mode (the needle choosing the place), Traktor MK2 records, and trying it on a real turntable |
 
 ### Large, or not only up to us
 
 | Missing | Notes |
 | --- | --- |
-| Video and karaoke | Already listed above as probably its own project |
-| Streaming services (#31) | Tidal, Beatport, SoundCloud and the rest need commercial agreements, which may not be open to a GPL project |
-| Lighting (#32) | DMX and OS2L |
-| Everything around it (#33) | A remote control app, scripting, skins, cloud sync. VST3 effects, also listed there, are done (#34) |
+| Video and karaoke (#8) | Karaoke from CD+G is done. Video is designed but not started; see "Video and karaoke" below |
+| Streaming services (#31) | The Internet Archive is done: search, licences, and tracks fetched into a library folder. The rest are closed for now. Tidal needs DRM and partner access; Beatport and Beatsource are partner-only; SoundCloud's terms forbid mixing and its credentials cannot ship; Spotify forbids mixing outright; Apple Music only plays through MusicKit; Free Music Archive has no API. Audius could be next, but its terms allow keeping audio for one session only, and which of its tracks may be mixed is unclear. Jamendo needs a key per user |
+| Lighting (#32) | Done: DMX over Art-Net, sACN and USB Pro with four shows, and the beat and buttons to lighting software over OS2L. Tested against the published packet formats and over a network connection, not yet with real lights |
+| Everything around it (#33) | Split into one issue each, none started: a remote from a phone's browser (#51), JavaScript scripting for controllers and keys (#52), skins as colour themes and then layouts (#53), and syncing the library through a folder the DJ already syncs (#54). VST3 effects, also listed there, are done (#34) |
 
 ## Platforms
 
@@ -134,7 +143,7 @@ Some of it is partly there already: pitch bend through the jog wheel's nudge.
 | Fedora | ✅ | ✅ | Fedora 44, GCC 16, on a DJ-202's own four channel interface through PipeWire's JACK |
 | Debian and Ubuntu | ✅ | ⬜ | Builds and tests in CI; never run on a desktop |
 | Arch | ⬜ | ⬜ | Packages known, untested |
-| macOS Apple Silicon | ✅ | ✅ | Separate `scripts/build-macos.sh`, Apple Clang 21. Native app opens with CoreAudio; 375 CTest entries pass with stems and visuals disabled. Microphone and DJ-202 hardware use remain unverified |
+| macOS Apple Silicon | ✅ | ✅ | Separate `scripts/build-macos.sh`, Apple Clang 21. Native app opens with CoreAudio; 375 CTest entries pass with stems and visuals disabled. The DJ-202 works in Generic USB mode, every pad mode pressed on it. The microphone remains unverified |
 | macOS Intel | ✅ | 🚧 | Universal app contains x86_64 and arm64; all 375 Intel test cases pass through Rosetta on Apple Silicon with stems and visuals disabled. No Intel hardware available |
 
 ## Rules worth knowing before changing the engine
@@ -665,6 +674,111 @@ It has one now, read by a thread of its own, and waits for the same `Output #0` 
 
 macOS is what is left: it needs the CGL equivalent of that context class.
 
+## Video and karaoke
+
+Issue 8 asked first for a design: what a video deck is, how it follows the audio deck, what draws
+it, and what it costs the audio thread. This is that design. The first part of it, CD+G karaoke,
+is built; video is not.
+
+**A video deck is not a new kind of deck.** It is a picture source attached to an ordinary deck,
+and the deck plays the track's sound the way it plays anything else. For a video file, the
+soundtrack is taken out at load (by ffmpeg, below) and loaded as the deck's track, so nothing in
+the deck, the mixer or the analysis changes, and beat grids, cues, key lock and stems all apply.
+
+**It follows the deck by asking where the deck is.** `Deck::getPositionSeconds()` is an atomic the
+audio thread publishes anyway, in track time, right through scratching, loops, cues, slip and
+tempo. Every frame, the picture source reads it and shows what belongs at that moment. Nothing is
+told to seek or kept in step; a picture that only ever depends on the playhead cannot drift. That
+asks one thing of a source: any moment must be reachable quickly, backwards too.
+
+**It costs the audio thread nothing.** The audio thread is only read from: the deck positions and
+the fader and crossfader values `AudioEngine::getDeckAudibility()` already exposes. Nothing new
+runs on it, nothing it does waits on a picture, and a picture that is late is dropped rather than
+waited for.
+
+**What draws it.** Today the karaoke window draws on the message thread, which is plenty for 300 by
+216 pixels a few times a second. Video needs more, and the broadcast needs pictures whether or not
+a window is open, so the next piece is a `PictureOutput`: a thread of its own that asks each source
+for its picture at its deck's position, blends them by how much each deck is heard, and hands the
+result to the windows and to `RtmpBroadcaster::pushVideoFrame`, at the broadcast's size. MilkDrop
+becomes one more source. That also gives macOS a picture for its broadcast, where the visualiser
+has no context yet.
+
+**How video is decoded.**
+
+| Choice | For | Against |
+| --- | --- | --- |
+| **ffmpeg as a separate program** (chosen) | Already found and run for RTMP; nothing to build, ship or keep up with | The user installs it. Needs the conversion below to reach any moment quickly |
+| FFmpeg's libraries, linked | The most control. LGPL 2.1 or GPL 2 or later depending on options, so compatible with GPLv3 | Builds for three platforms, major versions that break their API, codec patents in OpenDJ's own binaries |
+| Each system's own decoder | Nothing to ship | Three implementations with different formats, and no single one on Linux |
+| JUCE's `juce_video` | The least code | No Linux at all, and it plays into a view of its own, which suits neither mixing nor the broadcast |
+
+A video file is written for playing forwards: most frames only make sense given the ones before
+them, so going back means going back to the last whole frame and decoding forwards from there,
+which is too slow for a scratch. So each clip is converted once, when it is loaded, to a small
+file at the picture's size in which every frame stands alone (MJPEG), and read from that. A rough
+estimate is 135 to 225 MB of temporary file per five minutes at 360p, and **that has to be measured
+before anything is built on it.** The ffmpeg found for RTMP insists on libx264, which decoding does
+not need, so finding it will need its own, looser test. It is started through `OwnedProcess`, like
+the broadcast's.
+
+**Where it is shown.** A window of its own, which double-click fills the screen with; later, a
+choice of display. Visuals and karaoke already work like that. `VisualizerComponent` shrinks a
+picture to fit but never enlarges it, which suits a 1280 by 720 frame in a small window and not a
+projector; karaoke scales to fill, and the visuals panel should too.
+
+**Stages.**
+
+| Stage | State |
+| --- | --- |
+| This note | ✅ |
+| CD+G karaoke from MP3+G pairs, in a window of its own | ✅ `src/visual/CdgTrack.*`, `src/ui/KaraokeComponent.*` |
+| `PictureOutput`: karaoke and visuals into the broadcast, a choice of display | ⬜ |
+| MP3+G zip files, the other way karaoke is sold | ⬜ JUCE reads zips |
+| Video on one deck, after measuring the conversion | ⬜ |
+| Video on every deck, blended by the crossfader | ⬜ |
+
+### CD+G karaoke
+
+CD+G is the lyrics format of karaoke discs. Ripped, it becomes an MP3+G pair: the song, and a
+`.cdg` file of the same name beside it. A `.cdg` file is nothing but 24-byte packets, 300 a second
+from the first moment of the song, each a small drawing instruction on a 300 by 216 screen of 16
+colours: fill it, fill its border, load eight colours, draw or XOR a 6 by 12 tile, or scroll. The
+picture at any moment is every packet before it applied in order, so it suits the design above
+exactly: `CdgTrack::seek` brings the screen to any moment. Forwards it applies the packets in
+between. For going back, the screen is kept every ten seconds when the file is loaded (at most
+200 of them, about 13 MB for an hour), and a jump back starts from the nearest one before it.
+
+The standard is sold rather than published, so this was written from Jim Bumgardner's "CD+G
+Revealed" and FFmpeg's cdgraphics decoder, and then checked against FFmpeg: four random 40-second
+files using every instruction, compared picture for picture at 1,673 moments, all identical. Two
+things came out of that:
+
+- **A preset with a repeat count is skipped.** Discs send a fill more than once in case one is
+  lost to a scratch, and number the copies. Acting on a copy would wipe out whatever was drawn
+  in between.
+- **Wrapping scrolls follow FFmpeg exactly,** including a corner that is arguably wrong: when a
+  scroll moves both ways at once, the strips it uncovers are filled without themselves being
+  moved the other way. FFmpeg's behaviour is what most players show, so it is the one to match.
+  The one place OpenDJ differs on purpose is a scroll that moves nothing. FFmpeg then replaces
+  the screen with a fresh, unfilled buffer; here nothing happens. The random files used for the
+  comparison leave such scrolls out.
+
+**The window.** `KaraokeComponent` notices when a deck loads a track with a `.cdg` beside it and
+reads it on a thread of its own. It shows the deck that is playing, and of those the loudest
+through its fader and the crossfader, so mixing from one karaoke track into the next hands the
+singer over with the music. It draws the screen at 4:3, the shape of the television it was made
+for, as large as the window allows, without smoothing.
+
+**The picture was black on macOS** at first, while the decoding was right. The image was written
+a byte at a time as three-byte RGB, and macOS keeps an RGB image with a fourth byte, which stayed
+zero and made every pixel transparent. Writing through `BitmapData::setPixelColour` fixed it.
+`VisualizerComponent` writes its frames the same way and will show the same black when macOS gets
+visuals.
+
+`scripts/make-karaoke.py` writes a `.cdg` from timed lines of text, lit a word at a time, to try
+it without a disc. FFmpeg decodes its files, which is a second check on the format.
+
 ## Picking a device worth playing on
 
 The default device used to open as DirectSound at 2560 samples, 87 ms out. That is a beat and a
@@ -794,6 +908,45 @@ audio device in JUCE's own `audio-device.xml` next to it.
 | Pads reload from their files | A file that moved leaves its pad empty, which is the truth, rather than a pad that looks loaded and plays nothing |
 | Written to a temporary file and moved into place | An interrupted write leaves the previous settings, not half of the new ones |
 | Plain JSON | A setting can be corrected by hand before an interface for it exists |
+
+## Controllers
+
+| Controller | Status | Platter ticks | Starts by | Worth knowing |
+| --- | --- | --- | --- | --- |
+| Roland DJ-202 | ✅ | 800 | A handshake, repeated | Written by hand, and the one that has been played. Details below |
+| Pioneer DDJ-FLX4 | 🚧 | 720 | A sysex, repeated every 200 ms | From Mixxx's mapping, not tried on the hardware |
+| Pioneer DDJ-400 | 🚧 | 720 | A sysex asking where the knobs are | From Mixxx's mapping, not tried on the hardware |
+| Hercules DJControl Inpulse 200 | 🚧 | 248 | A request for the knob positions | From Mixxx's mapping, not tried on the hardware |
+| Hercules DJControl Inpulse 300 | 🚧 | 248 | A request for the knob positions | From Mixxx's mapping, not tried on the hardware |
+| Hercules DJControl Starlight | 🚧 | 248 | A request for the knob positions | From Mixxx's mapping, not tried on the hardware. Mixxx binds no browse or load, so neither does this |
+| Denon MC4000 | 🚧 | 605 | A sysex asking where the knobs are | From Mixxx's mapping, not tried on the hardware |
+| Reloop Mixage | 🚧 | 620 | Nothing | From Mixxx's mapping, not tried on the hardware. Touching the platter scratches, where Mixxx waits for the disc button |
+| Numark Mixtrack Platinum FX | 🚧 | 1024 | Sysex out of its demo, then notes for decks A and B | From Mixxx's script, translated by hand, not tried on the hardware. The pads send the same notes in every mode, so they are hot cues. Decks C and D have their own channels; the deck buttons are left out, as the controller also sends a press for the deck it leaves |
+| Pioneer DDJ-SB3 | 🚧 | 720 | A sysex, and a request for the knob positions | From Mixxx's script, translated by hand, not tried on the hardware. Tempo not inverted, unlike the DDJ-400: the script fixes a higher value as faster. Four decks on their own channels |
+| Hercules DJControl Inpulse 500 | 🚧 | 720 | A request for the knob positions | From Mixxx's script, translated by hand, not tried on the hardware. Decks A and B only: C and D arrive on A and B's channels, switched by Mixxx's script |
+
+A Mixxx mapping is XML that binds messages to Mixxx's controls, and JavaScript for what a binding
+cannot do. `scripts/import-mixxx-mapping.py` translates the XML mechanically. For the JavaScript it has
+a table per model saying what each function amounts to here, written by reading that script. It reads
+one pinned Mixxx commit, so the output can be reproduced, and generated files should be changed by
+changing the script. Whatever has no equivalent is named in the mapping's own description, and a
+control that is mapped but leaves part of itself out, usually what it does with shift, is named as
+"part of" it.
+
+Mappings written with Mixxx's components library send nearly every control through one function,
+`input`, so for those the table holds a function that reads which component it is from the rest of
+the key: `deck[0].playButton.input` is a play button. The Mixtrack Platinum FX, DDJ-SB3 and Inpulse
+500 are written that way.
+
+| Decision | Why |
+| --- | --- |
+| No script engine | A mapping stays something a person can read and send to someone else. The cost is that a model living entirely in JavaScript is a translation by hand |
+| A device nothing recognises gets no mapping | With one mapping, falling back to it was harmless. With eight, an unknown controller would have been sent some other model's handshake |
+| Hints name the model exactly | They are substrings and the first match wins. A test keeps any one from catching another's device |
+| Mixxx's three-effect racks reach the first effect only | OpenDJ has one effect in each of two master units, so that is what lines up |
+| Pad modes are reached only where the pads say which | A controller whose pads send the same notes in every mode keeps the mode in Mixxx's script; here those pads are hot cues. Only the DJ-202 reports its mode, which `pad.mode` reads |
+| A shifted platter message stays mapped | If Shift goes down while a hand is on the platter, the release arrives on the shifted note. Unmapped, the deck would stay in a scratch |
+| `reloop_toggle` is `loop.toggle`, not `loop.reloop` | The button has to be able to end a loop, and `loop.reloop` only starts one |
 
 ## MIDI learn
 
@@ -983,7 +1136,9 @@ Measured on the hardware rather than taken from the documentation.
 | Note off behaviour | ✅ | Both forms occur, depending on the sequencer's MIDI version: as a UMP client releases arrive as note off, as a legacy client as note on with velocity zero. A release is taken from the message rather than the mapping, and a note off falls back to the note on control of the same number |
 | Jog tick rate | ✅ | 800, not the 512 the Mixxx mapping states: two turns produced 1590 ticks |
 | Platter encoding | ✅ | Controller 6, relative, centred on 64. The wheel also streams 14-bit absolute position as pitch bend, but that flows whenever a hand merely rests on it, so it is deliberately unmapped |
-| Pad modes | 🚧 | The mode arrives as the velocity of note 0x00 on each pad channel, and pads 1 to 4 send the same notes in loop and roll mode, so `pad.mode` stores it and `pad.loop` reads it. Codes and notes taken from Mixxx's DJ-202 script (`github.com/mrtnGLSR/DJ-202`), not yet pressed on the hardware |
+| Pad modes | ✅ | The mode arrives as the velocity of note 0x00 on each pad channel: 0x00 hot cue, 0x01 cue loop, 0x02 pitch play, 0x10 loop, 0x11 roll, 0x12 manual loop, 0x30 sampler, 0x31 slicer, 0x32 slicer loop. A section's pads send the same notes in every one of its modes, so `pad.mode` stores the code and `pad.hotcue`, `pad.loop`, `pad.sample` and `pad.param` read it. The slicer modes send the sampler's notes, 0x21 to 0x28, and so fired the sampler until they were told apart. The PARAM buttons send a note of their own per section, 0x41/0x42 for loop and 0x43/0x44 for hot cue, and with shift 8 higher. Every mode pressed on the hardware on 2026-12-13, macOS, Generic USB mode |
+| TR-S sequencer | ➖ | Runs inside the DJ-202. Neither START/STOP nor its pads send anything over USB, so there is nothing to map; following its tempo would need OpenDJ to send MIDI clock |
+| SHIFT and the pad modes | ✅ | SHIFT is `9F 00 7F`. SHIFT + LOOP pressed twice sends nothing, and SHIFT + a sampler pad sends 0x29 to 0x30, which stop a slot |
 | Tempo fader polarity | ✅ | Controller 9 coarse, 59 fine. The top of the travel reports 0x3FFF and the bottom 0, and Roland prints the + at the bottom, so `"inverted": true` is right: the fast end has to come out as 1. Pinned by a test on the shipped mapping |
 
 ## The one that cost the most: controller 6 and MIDI 2.0
@@ -1030,28 +1185,41 @@ ASIO needs Steinberg's SDK, which is headers and cannot be shipped with anything
 
 ## Continuous integration
 
-`.gitea/workflows/build.yml` runs on pushes to `main` and `testing`, on pull requests, and on
-demand from the Actions tab. The README carries a status badge per branch; Gitea's badges are per
-workflow rather than per job, so one badge covers both platforms.
+Everything runs on GitHub's machines, which are free for public projects. The code reaches GitHub
+through Gitea's push mirror. Gitea reads the same files, so the jobs that start by themselves are
+skipped anywhere but GitHub: its own runner is the laptop it lives on.
 
-| Job | Runs on | Status |
-| --- | --- | :---: |
-| fedora | `fedora:latest` container on the Linux runner | ✅ |
-| debian | the Linux runner's own image | ✅ |
-| windows | removed, see below | ⬜ |
+`.github/workflows/build.yml` runs on pushes to `main` and `testing`, on pull requests on GitHub,
+and on demand from the Actions tab. The README has a button per system and branch. GitHub's own
+badges cover a whole workflow, so they are drawn by shields.io, which finds each job by its name.
+
+| Job | Runs on |
+| --- | --- |
+| fedora | `fedora:latest` container |
+| debian | `debian:stable` container |
+| windows | `windows-2022`, with OpenVINO |
+| macos | `macos-15` for Apple Silicon, with ONNX Runtime, and `macos-15-intel` for Intel |
+
+A release's files come from three more workflows, each started by hand:
+
+| Workflow | Runs on | Makes |
+| --- | --- | --- |
+| `package-fedora.yml` | a `fedora` container | the Fedora RPM |
+| `package-windows.yml` | `windows-2022` | the Windows zip |
+| `package-macos.yml` | `macos-15` and `macos-15-intel` | both Mac images |
 
 | Detail | Why |
 | --- | --- |
-| The Fedora job installs `nodejs` and `git` first | `actions/checkout` is a JavaScript action and the stock image has neither. Without it the job fails in two seconds, long before a compiler is involved |
-| There is no Windows job | There was one, it worked, and it was removed: the only Windows runner was a desktop someone works on, and a five minute MSVC build per push made it unusable to type on. Windows is checked by building and testing there directly, which is what has actually caught things, including `NOMINMAX`, the MP3 bug and all three faults above |
-| A restored Windows job should call `scripts/build.ps1` | The script finds CMake, Ninja and the MSVC environment inside Build Tools, so the machine needs nothing on PATH but git and node |
-
-The job is kept verbatim as a comment at the foot of the workflow file so it can be pasted back
-in one piece.
+| Windows and macOS are checked on each push | 0.2.0 was tagged without anyone noticing that it did not compile on Windows (#55). A Windows job was once removed because its runner was a desktop someone works on; GitHub's machines have nobody typing on them |
+| A workflow has to be on `main` to get a button | GitHub lists only the default branch's workflows. So a new or changed packaging workflow goes to `main` as well as `testing`, and takes the commit to build as an input rather than building `main` |
+| The mirror's GitHub token needs the `workflow` scope | GitHub refuses a push that adds or changes a file in `.github/workflows` from a token without it, and the mirror then falls behind |
+| Gitea shows its checks as skipped | They ran on GitHub, or for a pull request on Gitea not at all, since GitHub does not build its branch. A skipped check does not stop a merge, so look at GitHub's for `testing` first |
 
 ### Restoring the Windows runner
 
-On a machine nobody is working on, with Build Tools, git and Node installed:
+Nothing needs this now. It is kept for anyone running these builds on a Gitea of their own, where
+the job is a checkout followed by `./scripts/build.ps1 -Config RelWithDebInfo -Test` in `pwsh`. On a
+machine nobody is working on, with Build Tools, git and Node installed:
 
 ```
 pwsh scripts/setup-windows-runner.ps1 -Token <registration token>
@@ -1082,11 +1250,10 @@ knowing before pointing this repository's CI at code you have not read.
 
 ### Reading a failed job's log
 
-The web endpoint serves it without a token, which is quicker than clicking through the UI:
+With GitHub's command line tool, signed in to any account:
 
 ```
-curl https://git.interdo.me/interdome/opendj/actions/runs/<run>/jobs/<job>/logs
+gh run view <run> --repo s4turns/opendj --log-failed
 ```
 
-Get both ids from `/api/v1/repos/interdome/opendj/actions/runs/<run>/jobs`. The API's own `/logs`
-route needs a token; the web one does not.
+The run's number is in its address, and `gh run list --repo s4turns/opendj` lists them.

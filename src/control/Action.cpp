@@ -17,7 +17,7 @@ namespace
 
     // One table, read in both directions, so a name can never disagree with
     // itself between the parser and the writer.
-    constexpr std::array<Entry, 88> actionNames
+    constexpr std::array<Entry, 101> actionNames
     {{
         { Action::deckPlayToggle,   "deck.play_toggle" },
         { Action::deckPlay,         "deck.play" },
@@ -27,6 +27,7 @@ namespace
         { Action::deckLoadSelected, "deck.load" },
         { Action::deckKeyLockToggle, "deck.keylock_toggle" },
         { Action::deckSlipToggle,   "deck.slip_toggle" },
+        { Action::deckTimecodeToggle, "deck.timecode_toggle" },
         { Action::deckKeyUp,        "deck.key_up" },
         { Action::deckKeyDown,      "deck.key_down" },
         { Action::deckKeyReset,     "deck.key_reset" },
@@ -37,6 +38,9 @@ namespace
         { Action::deckCensor,       "deck.censor" },
         { Action::deckSelect,       "deck.select" },
         { Action::deckSwap,         "deck.swap" },
+        { Action::deckPreviewToggle, "deck.preview_toggle" },
+        { Action::deckPreviewForward, "deck.preview_forward" },
+        { Action::deckPreviewBack,  "deck.preview_back" },
         { Action::deckTempo,        "deck.tempo" },
         { Action::deckTrim,         "deck.trim" },
         { Action::deckSeek,         "deck.seek" },
@@ -55,6 +59,9 @@ namespace
         { Action::hotCueClear,      "pad.hotcue_clear" },
         { Action::padMode,          "pad.mode" },
         { Action::padLoop,          "pad.loop" },
+        { Action::padSample,        "pad.sample" },
+        { Action::padParam,         "pad.param" },
+        { Action::padParamShift,    "pad.param_shift" },
         { Action::loopIn,           "loop.in" },
         { Action::loopOut,          "loop.out" },
         { Action::loopToggle,       "loop.toggle" },
@@ -102,6 +109,12 @@ namespace
         { Action::micTalkover,      "mic.talkover" },
         { Action::auxToggle,        "aux.toggle" },
         { Action::auxGain,          "aux.gain" },
+        { Action::linkToggle,       "link.toggle" },
+        { Action::lightBlackout,    "lights.blackout" },
+        { Action::lightProgram,     "lights.program" },
+        { Action::lightBrightness,  "lights.brightness" },
+        { Action::lightButton,      "lights.button" },
+        { Action::lightCommand,     "lights.command" },
         { Action::deckWaveformZoom, "deck.waveform_zoom" },
         { Action::browseScroll,     "browse.scroll" },
         { Action::stemsPrepareSelected, "stems.prepare_selected" },
@@ -161,6 +174,12 @@ bool actionTakesDeck (Action action)
         case Action::micTalkover:
         case Action::auxToggle:
         case Action::auxGain:
+        case Action::linkToggle:
+        case Action::lightBlackout:
+        case Action::lightProgram:
+        case Action::lightBrightness:
+        case Action::lightButton:
+        case Action::lightCommand:
         case Action::browseScroll:
         case Action::stemsPrepareSelected:
         case Action::stemsPrepareCancel:
@@ -185,10 +204,15 @@ bool actionTakesSlot (Action action)
         case Action::hotCue:
         case Action::hotCueClear:
         case Action::padLoop:
+        case Action::padSample:
+        case Action::padParam:
+        case Action::padParamShift:
         case Action::loopBeats:
         case Action::loopRoll:
         case Action::beatJumpForward:
         case Action::beatJumpBack:
+        case Action::deckPreviewForward:
+        case Action::deckPreviewBack:
         case Action::channelEq:
         case Action::channelFxSelect:
         case Action::channelCrossfaderAssign:
@@ -197,6 +221,9 @@ bool actionTakesSlot (Action action)
         case Action::samplerTrigger:
         case Action::samplerStop:
         case Action::samplerBank:
+        case Action::lightProgram:
+        case Action::lightButton:
+        case Action::lightCommand:
             return true;
 
         default:
@@ -229,6 +256,8 @@ bool isContinuous (Action action)
         case Action::samplerGain:
         case Action::micGain:
         case Action::auxGain:
+        case Action::lightBrightness:
+        case Action::lightCommand:
         case Action::padMode:       // a code carried in the velocity, not a press
         case Action::deckWaveformZoom:
         case Action::browseScroll:

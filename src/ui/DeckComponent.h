@@ -102,6 +102,9 @@ public:
     /** Starts a background load and analysis of the given file. */
     void load (const juce::File& file);
 
+    /** Reads the cover again, if this is the track on the deck. */
+    void reloadCover (const juce::File& file);
+
     /** How many seconds the scrolling waveform shows either side of the
         playhead. Set by the shell, because the zoom is one setting shared by
         every deck rather than something a deck decides for itself. */
@@ -124,6 +127,7 @@ public:
 
 private:
     void loadButtonClicked();
+    void loadCover();
     void refreshLoopControls();
     void updateSeparateTooltip();
     void refreshHotCues();
@@ -160,6 +164,7 @@ private:
     juce::TextButton playButton { "Play" };
     juce::TextButton syncButton { "Sync" };
     juce::TextButton keyLockButton { "Key" };
+    juce::TextButton vinylButton { "Vinyl" };
     juce::TextButton slipButton { "Slip" };
 
     // The deck's performance effects, a row of their own under the hot cues.
@@ -168,6 +173,9 @@ private:
     juce::TextButton reverseButton { "Rev" };
     MomentaryButton censorButton { "Censor" };
     juce::TextButton echoOutButton { "Echo out" };
+
+    /** The track somewhere else, in the headphones only. */
+    juce::TextButton previewButton { "Preview" };
 
     // The key the deck is in, with a semitone either way. Clicking the key
     // offers a match to another deck.
@@ -247,6 +255,7 @@ private:
 
     std::unique_ptr<juce::FileChooser> fileChooser;
     std::shared_ptr<const TrackAnalysis> shownAnalysis;
+    juce::File shownFile;   ///< whose cover is on the platter
     bool wasLoading = false;
     bool dragHovering = false;
 

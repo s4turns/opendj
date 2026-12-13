@@ -12,6 +12,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstring>
+#include <functional>
 #include <memory>
 #include <thread>
 #include <vector>
@@ -3254,3 +3255,624 @@ TEST_CASE ("a stem echo forgets everything at once, however far round its line h
 
     REQUIRE (juce::exactlyEqual (afterwards, 0.0f));
 }
+
+//==============================================================================
+// Preview
+//==============================================================================
+
+namespace
+{
+    /** A fixture whose track is its own ruler: each sample is worth how far
+        through the track it is, so what comes out says where it was read. */
+    struct RulerFixture : Fixture
+    {
+        static constexpr double seconds = 40.0;
+
+        RulerFixture()
+        {
+            const auto numSamples = static_cast<int> (seconds * 44100.0);
+            juce::AudioBuffer<float> content (2, numSamples);
+
+            for (int i = 0; i < numSamples; ++i)
+                for (int ch = 0; ch < 2; ++ch)
+                    content.setSample (ch, i, static_cast<float> (i / (double) numSamples));
+
+            writeTrack (content, 44100.0, 24);
+            REQUIRE (deck->loadFile (temporaryFile.getFile()));
+            preview.setSize (2, blockSize);
+        }
+
+        /** A block of the deck and of its preview. Returns whether there is one. */
+        bool step()
+        {
+            deck->processBlock (buffer);
+            return deck->renderPreview (preview);
+        }
+
+        /** Enough of them for every fade to be over. */
+        bool settle()
+        {
+            auto any = false;
+
+            for (int i = 0; i < 8; ++i)
+                any = step();
+
+            return any;
+        }
+
+        /** The place in the track that the end of a block was read from. */
+        static double placeIn (const juce::AudioBuffer<float>& heard)
+        {
+            return heard.getSample (0, blockSize - 1) * seconds;
+        }
+
+        juce::AudioBuffer<float> preview;
+    };
+}
+
+TEST_CASE ("a preview plays another part of the track and leaves the deck alone", "[deck][preview]")
+{
+    RulerFixture f;
+    f.deck->play();
+    REQUIRE_FALSE (f.settle());
+    REQUIRE (f.deck->getPreviewSeconds() < 0.0);
+
+    f.deck->startPreview (30.0);
+    REQUIRE (f.settle());
+    REQUIRE (f.deck->isPreviewing());
+
+    // Eight blocks in, and eight more played by the deck underneath it.
+    REQUIRE_THAT (f.placeIn (f.preview), WithinAbs (30.0 + 8 * f.secondsPerBlock(), 0.01));
+    REQUIRE_THAT (f.placeIn (f.buffer), WithinAbs (16 * f.secondsPerBlock(), 0.01));
+    REQUIRE_THAT (f.deck->getPreviewSeconds(), WithinAbs (30.0 + 8 * f.secondsPerBlock(), 0.01));
+    REQUIRE (f.deck->isPlaying());
+
+    f.deck->stopPreview();
+    REQUIRE_FALSE (f.settle());
+    REQUIRE_FALSE (f.deck->isPreviewing());
+}
+
+TEST_CASE ("a stopped deck can be previewed, at its own tempo, and stays where it was", "[deck][preview]")
+{
+    RulerFixture f;
+    f.deck->setTempoRatio (1.5);
+    f.settle();
+
+    f.deck->startPreview (10.0);
+    REQUIRE (f.settle());
+    REQUIRE_THAT (f.placeIn (f.preview), WithinAbs (10.0 + 8 * 1.5 * f.secondsPerBlock(), 0.01));
+    REQUIRE (f.buffer.getMagnitude (0, blockSize) == 0.0f);
+    REQUIRE_THAT (f.deck->getPositionSeconds(), WithinAbs (0.0, 1.0e-9));
+}
+
+TEST_CASE ("with quantize on a preview is in step with the deck, and stays so", "[deck][preview]")
+{
+    RulerFixture f;
+    REQUIRE (f.deck->setBeatGrid (120.0, 0.0));
+    f.deck->play();
+
+    for (int i = 0; i < 37; ++i)
+        f.step();
+
+    /** How far apart the two heads are, in beats: a whole number in step. */
+    const auto beatsApart = [&f] { return (f.placeIn (f.preview) - f.placeIn (f.buffer)) / 0.5; };
+    const auto outOfStep = [&] { return std::abs (beatsApart() - std::round (beatsApart())); };
+
+    f.deck->startPreview (20.137);
+    f.settle();
+    REQUIRE (outOfStep() > 0.05);
+
+    f.deck->setQuantize (true);
+    f.deck->startPreview (20.137);
+    f.settle();
+    REQUIRE_THAT (outOfStep(), WithinAbs (0.0, 0.002));
+    REQUIRE_THAT (f.placeIn (f.preview), WithinAbs (20.137 + 8 * f.secondsPerBlock(), 0.3));
+
+    // A jump is a whole number of beats from there, forward or back, whether
+    // or not anything is being snapped.
+    f.deck->setQuantize (false);
+    const auto before = beatsApart();
+    f.deck->jumpPreview (4.0);
+    f.deck->jumpPreview (4.0);
+    f.settle();
+    REQUIRE_THAT (beatsApart() - before, WithinAbs (8.0, 0.002));
+
+    f.deck->jumpPreview (-16.0);
+    f.settle();
+    REQUIRE_THAT (beatsApart() - before, WithinAbs (-8.0, 0.002));
+}
+
+TEST_CASE ("a preview will not jump off either end of the track", "[deck][preview]")
+{
+    RulerFixture f;
+    REQUIRE (f.deck->setBeatGrid (120.0, 0.0));
+
+    f.deck->startPreview (1.0);
+    f.settle();
+    f.deck->jumpPreview (-32.0);
+    f.settle();
+    REQUIRE_THAT (f.placeIn (f.preview), WithinAbs (1.0 + 16 * f.secondsPerBlock(), 0.05));
+
+    f.deck->startPreview (39.0);
+    f.settle();
+    f.deck->jumpPreview (32.0);
+    REQUIRE (f.settle());
+    REQUIRE_THAT (f.placeIn (f.preview), WithinAbs (39.0 + 16 * f.secondsPerBlock(), 0.05));
+}
+
+TEST_CASE ("a preview ends with its track", "[deck][preview]")
+{
+    RulerFixture f;
+
+    SECTION ("by reaching the end")
+    {
+        f.deck->startPreview (39.95);
+
+        for (int i = 0; i < 40; ++i)
+            f.step();
+
+        REQUIRE_FALSE (f.deck->isPreviewing());
+        REQUIRE_FALSE (f.step());
+    }
+
+    SECTION ("when another is loaded")
+    {
+        f.deck->startPreview (20.0);
+        REQUIRE (f.settle());
+        REQUIRE (f.deck->loadFile (f.temporaryFile.getFile()));
+        REQUIRE_FALSE (f.deck->isPreviewing());
+        REQUIRE_FALSE (f.step());
+    }
+
+    SECTION ("when it is unloaded")
+    {
+        f.deck->startPreview (20.0);
+        REQUIRE (f.settle());
+        f.deck->unload();
+        REQUIRE_FALSE (f.step());
+
+        f.deck->startPreview (1.0);
+        REQUIRE_FALSE (f.deck->isPreviewing());
+    }
+}
+
+TEST_CASE ("a first preview is a phrase ahead, and the next is where the last one was", "[deck][preview]")
+{
+    RulerFixture f;
+    REQUIRE (f.deck->setBeatGrid (120.0, 0.0));
+
+    f.deck->togglePreview();
+    REQUIRE_THAT (f.deck->getPreviewSeconds(), WithinAbs (16.0, 0.001));
+    f.settle();
+    f.deck->togglePreview();
+    REQUIRE_FALSE (f.deck->isPreviewing());
+
+    f.deck->startPreview (25.0);
+    f.settle();
+    f.deck->stopPreview();
+    f.settle();
+    f.deck->togglePreview();
+    REQUIRE_THAT (f.deck->getPreviewSeconds(), WithinAbs (25.0, 0.001));
+
+    // With less than a phrase left, half way through what there is.
+    f.deck->unload();
+    REQUIRE (f.deck->loadFile (f.temporaryFile.getFile()));
+    f.deck->setBeatGrid (120.0, 0.0);
+    f.deck->seekToSeconds (30.0);
+    f.deck->play();
+    f.step();
+    f.deck->togglePreview();
+    REQUIRE_THAT (f.deck->getPreviewSeconds(), WithinAbs (35.0, 0.05));
+}
+
+TEST_CASE ("a preview starts, moves and stops without a click", "[deck][preview]")
+{
+    RulerFixture f;
+    f.step();
+
+    // On a ruler the only steps are the ones playback makes. One sample of
+    // fading over 5 ms moves at most this much.
+    const auto mostPerSample = 1.1f / static_cast<float> (0.005 * deviceSampleRate);
+    auto last = 0.0f, biggest = 0.0f;
+
+    const auto listen = [&] (int blocks)
+    {
+        for (int block = 0; block < blocks; ++block)
+        {
+            const auto any = f.step();
+
+            for (int i = 0; i < blockSize; ++i)
+            {
+                const auto sample = any ? f.preview.getSample (0, i) : 0.0f;
+                biggest = juce::jmax (biggest, std::abs (sample - last));
+                last = sample;
+            }
+        }
+    };
+
+    f.deck->startPreview (35.0);
+    listen (4);
+    f.deck->startPreview (5.0);
+    listen (4);
+    f.deck->jumpPreview (8.0);
+    listen (4);
+    f.deck->stopPreview();
+    listen (4);
+
+    REQUIRE (biggest < mostPerSample);
+    REQUIRE (last == 0.0f);
+}
+
+//==============================================================================
+// A control record moving the deck
+//==============================================================================
+
+namespace
+{
+    /** One block of a record turning at a steady speed. */
+    opendj::PlatterMotion recordAt (double speed, bool steady, double seconds = blockSize / deviceSampleRate)
+    {
+        opendj::PlatterMotion motion;
+        motion.present = true;
+        motion.turning = speed != 0.0;
+        motion.steady = steady;
+        motion.secondsMoved = speed * seconds;
+        motion.startSpeed = speed;
+        motion.endSpeed = speed;
+        motion.steadySpeed = steady ? speed : 0.0;
+        return motion;
+    }
+
+    /** The needle up, or the record standing still under it: they read the same. */
+    opendj::PlatterMotion noRecord (bool stillTurning = false)
+    {
+        opendj::PlatterMotion motion;
+        motion.turning = stillTurning;
+        return motion;
+    }
+
+    struct RecordFixture : Fixture
+    {
+        RecordFixture() { deck->setRecordControlled (true); }
+
+        void follow (const opendj::PlatterMotion& motion, int numBlocks)
+        {
+            for (int i = 0; i < numBlocks; ++i)
+                deck->processBlock (buffer, &motion);
+        }
+
+        std::vector<float> captureFollowing (const opendj::PlatterMotion& motion, int numBlocks)
+        {
+            std::vector<float> samples;
+
+            for (int i = 0; i < numBlocks; ++i)
+            {
+                deck->processBlock (buffer, &motion);
+                const auto* heard = buffer.getReadPointer (0);
+                samples.insert (samples.end(), heard, heard + blockSize);
+            }
+
+            return samples;
+        }
+    };
+}
+
+TEST_CASE ("a record left to play moves the track as far as it turns", "[deck][timecode]")
+{
+    RecordFixture fixture;
+    fixture.follow (recordAt (1.0, true), 100);
+
+    CHECK (fixture.deck->isPlaying());
+    CHECK_THAT (fixture.deck->getPositionSeconds(), WithinAbs (100 * fixture.secondsPerBlock(), 1.0e-6));
+}
+
+TEST_CASE ("a record turned backwards takes the track back", "[deck][timecode]")
+{
+    RecordFixture fixture;
+    fixture.deck->seekToSeconds (4.0);
+    fixture.run (1);
+
+    fixture.follow (recordAt (-1.5, false), 50);
+    CHECK_THAT (fixture.deck->getPositionSeconds(), WithinAbs (4.0 - 1.5 * 50 * fixture.secondsPerBlock(), 1.0e-6));
+}
+
+TEST_CASE ("a speed that changes within a block still lands exactly", "[deck][timecode]")
+{
+    RecordFixture fixture;
+    fixture.deck->seekToSeconds (1.0);
+    fixture.run (1);
+
+    opendj::PlatterMotion motion = recordAt (1.0, false);
+    motion.startSpeed = 0.2;
+    motion.endSpeed = 1.8;
+    motion.secondsMoved = 0.011;    // a little more than the speeds alone would give
+
+    fixture.follow (motion, 10);
+    CHECK_THAT (fixture.deck->getPositionSeconds(), WithinAbs (1.0 + 10 * 0.011, 1.0e-6));
+}
+
+TEST_CASE ("the record's speed is heard as pitch", "[deck][timecode]")
+{
+    RecordFixture fixture;
+    fixture.follow (recordAt (1.08, true), 20);
+
+    const auto tone = fixture.captureFollowing (recordAt (1.08, true), 100);
+    CHECK_THAT (measureFrequency (tone, deviceSampleRate), WithinAbs (440.0 * 1.08, 5.0));
+}
+
+TEST_CASE ("a record standing still is silent and holds the track", "[deck][timecode]")
+{
+    RecordFixture fixture;
+    fixture.deck->seekToSeconds (2.0);
+    fixture.run (1);
+
+    fixture.follow (recordAt (1.0, true), 20);
+    const auto reached = fixture.deck->getPositionSeconds();
+
+    // A hand slows it, and it stops under the needle.
+    fixture.follow (recordAt (0.2, false), 2);
+    fixture.follow (noRecord (true), 20);
+    fixture.follow (noRecord(), 20);
+
+    CHECK_FALSE (fixture.deck->isPlaying());
+    CHECK (fixture.buffer.getMagnitude (0, 0, blockSize) == 0.0f);
+    CHECK_THAT (fixture.deck->getPositionSeconds(), WithinAbs (reached + 2 * 0.2 * fixture.secondsPerBlock(), 1.0e-6));
+}
+
+TEST_CASE ("with no record the deck is as it always was", "[deck][timecode]")
+{
+    Fixture plain;
+    Fixture given;
+    plain.deck->play();
+    given.deck->play();
+
+    for (int i = 0; i < 30; ++i)
+    {
+        plain.deck->processBlock (plain.buffer);
+        given.deck->processBlock (given.buffer, nullptr);
+
+        for (int ch = 0; ch < 2; ++ch)
+            REQUIRE (std::memcmp (plain.buffer.getReadPointer (ch), given.buffer.getReadPointer (ch),
+                                  sizeof (float) * blockSize) == 0);
+    }
+}
+
+TEST_CASE ("on a record the tempo fader, the jog wheel and a brake do nothing", "[deck][timecode]")
+{
+    RecordFixture fixture;
+    fixture.deck->setJogTicksPerRevolution (512);
+    fixture.follow (recordAt (1.0, true), 10);
+
+    fixture.deck->setTempoRatio (1.5);
+    fixture.deck->setJogTouched (true);
+    fixture.deck->addJogTicks (256.0);
+    fixture.deck->brake();
+    const auto before = fixture.deck->getPositionSeconds();
+    fixture.follow (recordAt (1.0, true), 20);
+    fixture.deck->setJogTouched (false);
+
+    CHECK_THAT (fixture.deck->getPositionSeconds(), WithinAbs (before + 20 * fixture.secondsPerBlock(), 1.0e-6));
+    CHECK_FALSE (fixture.deck->isSpinningDown());
+    CHECK (fixture.deck->isPlaying());
+}
+
+TEST_CASE ("the tempo shown is the record's", "[deck][timecode]")
+{
+    RecordFixture fixture;
+    fixture.follow (recordAt (1.04, true), 10);
+    CHECK_THAT (fixture.deck->getTempoRatio(), WithinAbs (1.04, 1.0e-9));
+
+    // While handled, the last steady speed stays.
+    fixture.follow (recordAt (-2.0, false), 10);
+    CHECK_THAT (fixture.deck->getTempoRatio(), WithinAbs (1.04, 1.0e-9));
+}
+
+TEST_CASE ("hot cues and loops work on a record", "[deck][timecode]")
+{
+    RecordFixture fixture;
+    fixture.deck->seekToSeconds (1.0);
+    fixture.run (1);
+    fixture.deck->hotCuePressed (0);
+    fixture.run (1);
+    REQUIRE_THAT (fixture.deck->getHotCueSeconds (0), WithinAbs (1.0, 1.0e-3));
+
+    fixture.follow (recordAt (1.0, true), 50);
+    fixture.deck->hotCuePressed (0);
+    fixture.follow (recordAt (1.0, true), 1);
+    CHECK_THAT (fixture.deck->getPositionSeconds(), WithinAbs (1.0 + fixture.secondsPerBlock(), 1.0e-3));
+
+    fixture.deck->setLoopIn();
+    fixture.follow (recordAt (1.0, true), 20);
+    fixture.deck->setLoopOut();
+    REQUIRE (fixture.deck->isLoopEnabled());
+
+    fixture.follow (recordAt (1.0, true), 200);
+    CHECK (fixture.deck->getPositionSeconds() >= fixture.deck->getLoopStartSeconds() - 1.0e-6);
+    CHECK (fixture.deck->getPositionSeconds() <= fixture.deck->getLoopEndSeconds() + 1.0e-6);
+}
+
+TEST_CASE ("key lock holds the pitch of a record left to play, and not of one handled", "[deck][timecode][keylock]")
+{
+    RecordFixture fixture;
+    fixture.deck->setKeyLock (true);
+    fixture.follow (recordAt (1.08, true), 40);
+
+    const auto playing = fixture.captureFollowing (recordAt (1.08, true), 200);
+    CHECK (fixture.buffer.getMagnitude (0, 0, blockSize) > 0.3f);
+    CHECK_THAT (measureFrequency (playing, deviceSampleRate), WithinAbs (440.0, 5.0));
+
+    fixture.follow (recordAt (1.08, false), 10);
+    const auto handled = fixture.captureFollowing (recordAt (1.08, false), 100);
+    CHECK_THAT (measureFrequency (handled, deviceSampleRate), WithinAbs (440.0 * 1.08, 5.0));
+}
+
+TEST_CASE ("the needle lifted from a playing record leaves the music playing", "[deck][timecode]")
+{
+    RecordFixture fixture;
+    fixture.follow (recordAt (1.04, true), 30);
+
+    // Gone at once, at full speed, as a lifted needle is.
+    fixture.follow (noRecord (true), 10);
+    fixture.follow (noRecord(), 50);
+    CHECK (fixture.deck->isPlaying());
+
+    const auto before = fixture.deck->getPositionSeconds();
+    fixture.follow (noRecord(), 10);
+    CHECK_THAT (fixture.deck->getPositionSeconds(), WithinAbs (before + 10 * 1.04 * fixture.secondsPerBlock(), 1.0e-3));
+
+    // The needle back down: the record has it again, from where the music got to.
+    const auto there = fixture.deck->getPositionSeconds();
+    fixture.follow (recordAt (0.5, false), 10);
+    CHECK_THAT (fixture.deck->getPositionSeconds(), WithinAbs (there + 10 * 0.5 * fixture.secondsPerBlock(), 1.0e-6));
+}
+
+TEST_CASE ("play with no record moving plays on, and pause stops it", "[deck][timecode]")
+{
+    RecordFixture fixture;
+    fixture.follow (recordAt (0.97, true), 30);
+    fixture.follow (recordAt (0.3, false), 3);
+    fixture.follow (noRecord (true), 20);
+    fixture.follow (noRecord(), 5);
+    REQUIRE_FALSE (fixture.deck->isPlaying());
+
+    fixture.deck->play();
+    const auto before = fixture.deck->getPositionSeconds();
+    fixture.follow (noRecord(), 20);
+    CHECK (fixture.deck->isPlaying());
+    CHECK_THAT (fixture.deck->getPositionSeconds(), WithinAbs (before + 20 * 0.97 * fixture.secondsPerBlock(), 1.0e-3));
+
+    fixture.deck->pause();
+    fixture.follow (noRecord(), 20);
+    CHECK_FALSE (fixture.deck->isPlaying());
+
+    // While the record turns, it alone says.
+    fixture.follow (recordAt (1.0, true), 5);
+    fixture.deck->pause();
+    fixture.follow (recordAt (1.0, true), 5);
+    CHECK (fixture.deck->isPlaying());
+}
+
+TEST_CASE ("a record holds the track at either end", "[deck][timecode]")
+{
+    RecordFixture fixture;
+    fixture.deck->seekToSeconds (fixtureSeconds - 0.05);
+    fixture.run (1);
+
+    fixture.follow (recordAt (1.0, true), 20);
+    CHECK_THAT (fixture.deck->getPositionSeconds(), WithinAbs (fixtureSeconds, 1.0e-3));
+    CHECK_FALSE (fixture.deck->isPlaying());
+
+    // Pulled back from the end, it plays again.
+    fixture.follow (recordAt (-1.0, false), 10);
+    CHECK (fixture.deck->getPositionSeconds() < fixtureSeconds - 0.05);
+
+    fixture.deck->seekToSeconds (0.05);
+    fixture.follow (recordAt (-1.0, false), 20);
+    CHECK_THAT (fixture.deck->getPositionSeconds(), WithinAbs (0.0, 1.0e-9));
+    CHECK_FALSE (fixture.deck->isReverseEnabled());
+
+    fixture.follow (recordAt (1.0, false), 10);
+    CHECK_THAT (fixture.deck->getPositionSeconds(), WithinAbs (10 * fixture.secondsPerBlock(), 1.0e-6));
+}
+
+TEST_CASE ("turning record control off leaves the deck at the record's tempo", "[deck][timecode]")
+{
+    RecordFixture fixture;
+    fixture.follow (recordAt (1.06, true), 30);
+
+    fixture.deck->setRecordControlled (false);
+    const auto before = fixture.deck->getPositionSeconds();
+    fixture.run (20);
+
+    CHECK (fixture.deck->isPlaying());
+    CHECK_THAT (fixture.deck->getTempoRatio(), WithinAbs (1.06, 1.0e-9));
+    CHECK_THAT (fixture.deck->getPositionSeconds(), WithinAbs (before + 20 * 1.06 * fixture.secondsPerBlock(), 1.0e-3));
+
+    // And the fader is the fader again.
+    fixture.deck->setTempoRatio (1.0);
+    CHECK_THAT (fixture.deck->getTempoRatio(), WithinAbs (1.0, 1.0e-9));
+}
+
+TEST_CASE ("key lock on a record near its own speed has no seams", "[deck][timecode][keylock]")
+{
+    RecordFixture fixture;
+    fixture.deck->setKeyLock (true);
+
+    // A record is never exactly at its speed: it wanders either side of it,
+    // block by block. A stretcher told the same goes wrong in pitch.
+    std::vector<float> heard;
+
+    for (int block = 0; block < 300; ++block)
+    {
+        const auto motion = recordAt (block % 3 == 0 ? 1.0 : 1.0 + 1.0e-4 * std::sin (block * 2.3), true);
+        fixture.deck->processBlock (fixture.buffer, &motion);
+
+        if (block >= 60)
+            heard.insert (heard.end(), fixture.buffer.getReadPointer (0), fixture.buffer.getReadPointer (0) + blockSize);
+    }
+
+    // A 440 Hz tone at half scale moves at most 0.029 from one sample to the
+    // next. The stretcher starting over is a jump well past that.
+    auto largest = 0.0f;
+
+    for (size_t i = 1; i < heard.size(); ++i)
+        largest = juce::jmax (largest, std::abs (heard[i] - heard[i - 1]));
+
+    CHECK (largest < 0.04f);
+    CHECK_THAT (measureFrequency (heard, deviceSampleRate), WithinAbs (440.0, 3.0));
+}
+
+TEST_CASE ("a nudge to a record in a loop stays in the loop", "[deck][timecode]")
+{
+    RecordFixture fixture;
+    fixture.deck->seekToSeconds (1.0);
+    fixture.run (1);
+    fixture.follow (recordAt (1.0, true), 5);
+    fixture.deck->setLoopIn();
+    fixture.follow (recordAt (1.0, true), 20);
+    fixture.deck->setLoopOut();
+    REQUIRE (fixture.deck->isLoopEnabled());
+
+    const auto start = fixture.deck->getLoopStartSeconds();
+    const auto end = fixture.deck->getLoopEndSeconds();
+
+    for (int block = 0; block < 120; ++block)
+    {
+        fixture.follow (recordAt (block < 40 ? 1.15 : 1.0, block >= 100), 1);
+        REQUIRE (fixture.deck->getPositionSeconds() >= start - 1.0e-6);
+        REQUIRE (fixture.deck->getPositionSeconds() <= end + 1.0e-6);
+    }
+}
+
+TEST_CASE ("a nudge to a record with slip on is kept", "[deck][timecode]")
+{
+    RecordFixture fixture;
+    fixture.deck->setSlipEnabled (true);
+    fixture.follow (recordAt (1.0, true), 20);
+
+    // Pushed along for a moment, then left to settle and play on.
+    auto expected = fixture.deck->getPositionSeconds();
+    fixture.follow (recordAt (1.15, false), 15);
+    fixture.follow (recordAt (1.0, false), 45);
+    fixture.follow (recordAt (1.0, true), 10);
+    expected += (15 * 1.15 + 55) * fixture.secondsPerBlock();
+
+    CHECK_THAT (fixture.deck->getPositionSeconds(), WithinAbs (expected, 1.0e-6));
+}
+
+TEST_CASE ("a record started by hand plays as soon as it is up to speed", "[deck][timecode]")
+{
+    RecordFixture fixture;
+    fixture.deck->setKeyLock (true);
+
+    // From still to its speed over a few blocks, as a turntable starts.
+    for (int block = 1; block <= 10; ++block)
+        fixture.follow (recordAt (block / 10.0, false), 1);
+
+    CHECK (fixture.deck->isPlaying());
+    fixture.follow (recordAt (1.0, true), 40);
+
+    const auto tone = fixture.captureFollowing (recordAt (1.0, true), 100);
+    CHECK_THAT (measureFrequency (tone, deviceSampleRate), WithinAbs (440.0, 3.0));
+}
+

@@ -61,8 +61,14 @@ public:
     /** How many seconds the scrolling view shows either side of the playhead. */
     void setWindowSeconds (double seconds);
 
+    /** Where the headphones are listening ahead, or below zero for nowhere. */
+    void setPreviewPosition (double seconds);
+
     /** Called with a position in seconds when the user clicks or drags. */
     std::function<void (double)> onSeek;
+
+    /** Called with a position in seconds when the user right-clicks. */
+    std::function<void (double)> onPreview;
 
     /** Called with a number of rungs when the wheel is turned over the
         scrolling view. Positive zooms in. The component does not change its own
@@ -88,6 +94,7 @@ private:
     double positionSeconds = 0.0;
     double trackLengthSeconds = 0.0;
     double cueSeconds = 0.0;
+    double previewSeconds = -1.0;
     double loopStart = -1.0;
     double loopEnd = -1.0;
     bool loopEnabled = false;

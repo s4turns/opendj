@@ -526,6 +526,12 @@ bool StemSeparator::isCached (const juce::File& track) const
     return folder.getLastModificationTime() >= track.getLastModificationTime();
 }
 
+void StemSeparator::keepCached (const juce::File& track) const
+{
+    if (const auto folder = getCacheFolder (track); folder.isDirectory())
+        folder.getChildFile (stampName).replaceWithText (stampFor (track));
+}
+
 std::shared_ptr<const SeparatedTrack> StemSeparator::loadFromCache (juce::AudioFormatManager& formats,
                                                                     const juce::File& track,
                                                                     bool* broken)

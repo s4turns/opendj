@@ -14,6 +14,7 @@
 #include <juce_gui_basics/juce_gui_basics.h>
 
 #include "control/ActionDispatcher.h"
+#include "control/KeyMap.h"
 #include "control/MidiControlSurface.h"
 #include "core/AudioEngine.h"
 #include "library/Library.h"
@@ -28,8 +29,10 @@
 #include "ui/MicComponent.h"
 #include "ui/NowPlayingOverlay.h"
 #include "ui/PlaylistComponent.h"
+#include "ui/ArchiveComponent.h"
 #include "core/AutoMix.h"
 #include "ui/VisualizerComponent.h"
+#include "ui/KaraokeComponent.h"
 
 #include <array>
 #include <functional>
@@ -93,6 +96,10 @@ private:
     bool keyPressed (const juce::KeyPress& key, juce::Component* origin) override;
     bool keyStateChanged (bool isKeyDown, juce::Component* origin) override;
 
+    /** The user's own shortcuts, beside the settings. */
+    static juce::File keyMapFile();
+    void loadKeyMap();
+
     bool isInterestedInFileDrag (const juce::StringArray& files) override;
     void filesDropped (const juce::StringArray& files, int x, int y) override;
 
@@ -151,6 +158,7 @@ private:
         carrying them. */
     void toggleVisuals();
     void showVisualsWindow();
+    void toggleKaraoke();
 
     /** Restarts running visuals at the broadcast's size if that changed. */
     void applyVisualSettings();
@@ -181,6 +189,10 @@ private:
     AutoMix autoMix { engine };
     ActionDispatcher dispatcher { engine };
     MidiControlSurface midi { engine, dispatcher };
+    KeyboardInput keyboard { dispatcher };
+
+    /** What was wrong with the key map's file, for the panel to say. */
+    juce::StringArray keyMapNotes;
 
     // Before the views, so the effects panel never outlives the host its
     // plugins came from.
@@ -206,6 +218,7 @@ private:
     std::unique_ptr<BeatMatchComponent> beatStrip;
     std::unique_ptr<BrowserComponent> browser;
     std::unique_ptr<PlaylistComponent> playlistView;
+    std::unique_ptr<ArchiveComponent> archiveView;
 
     /** The library and the playlists as two tabs in the browser's place.
         Declared after what it shows, so it is gone first. */
@@ -224,12 +237,21 @@ private:
     juce::TextButton streamButton { "Stream" };
     juce::TextButton rtmpButton { "RTMP" };
     juce::TextButton visualsButton { "Visuals" };
+    juce::TextButton karaokeButton { "Karaoke" };
+    juce::TextButton linkButton { "Link" };
+    juce::TextButton lightsButton { "Lights" };
+    juce::Component::SafePointer<juce::DialogWindow> lightsWindow;
+    juce::Component::SafePointer<juce::DialogWindow> timecodeWindow;
 
     /** A window of its own rather than a panel in this one, because a
         projector on a second screen is where the visuals belong, and the
         main window's layout is spoken for. */
     class VisualsWindow;
     std::unique_ptr<VisualsWindow> visualsWindow;
+
+    /** The same, for karaoke lyrics: the singer's screen is rarely this one. */
+    class KaraokeWindow;
+    std::unique_ptr<KaraokeWindow> karaokeWindow;
     juce::Label statusLabel;
 
     // A line about plugins, shown in the status bar for a while and then gone,
@@ -240,12 +262,6 @@ private:
 
     /** Read before the device is opened, written when the window closes. */
     SessionState settings;
-
-    // Cue keys are momentary, so their press and release have to be paired up.
-    // The key code is kept rather than a flag, because a deck can be swapped
-    // out from under a held key and still has to be released by the right one.
-    std::array<int, AudioEngine::numDecks> cueKeyHeld {};
-
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (MainComponent)
 };
 

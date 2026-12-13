@@ -60,7 +60,7 @@ install_dependencies() {
 
         sudo dnf install -y \
             gcc-c++ cmake ninja-build git pkgconf-pkg-config \
-            alsa-lib-devel "$jack_package" sqlite-devel \
+            alsa-lib-devel "$jack_package" sqlite-devel libcurl-devel \
             freetype-devel fontconfig-devel \
             libX11-devel libXext-devel libXinerama-devel \
             libXrandr-devel libXcursor-devel libXcomposite-devel \
@@ -71,7 +71,7 @@ install_dependencies() {
         sudo apt-get update
         sudo apt-get install -y --no-install-recommends \
             build-essential cmake ninja-build git pkg-config \
-            libasound2-dev libjack-jackd2-dev libsqlite3-dev \
+            libasound2-dev libjack-jackd2-dev libsqlite3-dev libcurl4-openssl-dev \
             libfreetype-dev libfontconfig1-dev \
             libx11-dev libxext-dev libxinerama-dev \
             libxrandr-dev libxcursor-dev libxcomposite-dev \
@@ -81,7 +81,7 @@ install_dependencies() {
         # Arch and derivatives.
         sudo pacman -S --needed --noconfirm \
             base-devel cmake ninja git pkgconf \
-            alsa-lib jack2 sqlite freetype2 fontconfig \
+            alsa-lib jack2 sqlite freetype2 fontconfig curl \
             libx11 libxext libxinerama libxrandr libxcursor libxcomposite mesa
 
     else

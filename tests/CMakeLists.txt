@@ -26,6 +26,10 @@ target_sources(opendj-tests PRIVATE
     Deck_test.cpp
     Loop_test.cpp
     MicInput_test.cpp
+    TimecodeTracker_test.cpp
+    TimecodeInput_test.cpp
+    Archive_test.cpp
+    CdgTrack_test.cpp
     Sampler_test.cpp
     Settings_test.cpp
     ${CMAKE_SOURCE_DIR}/src/app/Settings.cpp
@@ -33,6 +37,7 @@ target_sources(opendj-tests PRIVATE
     TrackDecoder_test.cpp
     TrackAnalyser_test.cpp
     KeyDetector_test.cpp
+    KeyMap_test.cpp
     MidiMapping_test.cpp
     MidiLearn_test.cpp
     AngleMath_test.cpp
@@ -46,8 +51,14 @@ target_sources(opendj-tests PRIVATE
     StemQueue_test.cpp
     WaveformMath_test.cpp
     StemDsp_test.cpp
+    Lights_test.cpp
+    LinkSession_test.cpp
+    OwnedProcess_test.cpp
     Library_test.cpp
+    ITunesImport_test.cpp
     RekordboxImport_test.cpp
+    SeratoImport_test.cpp
+    TagWriter_test.cpp
     LibraryScanner_test.cpp
     TagReader_test.cpp
     ${OPENDJ_ENGINE_SOURCES})
@@ -73,6 +84,11 @@ endif()
 
 if(OPENDJ_HAVE_ONNXRUNTIME)
     opendj_use_onnxruntime(opendj-tests)
+endif()
+
+if(OPENDJ_ENABLE_LINK)
+    target_compile_definitions(opendj-tests PRIVATE OPENDJ_HAVE_LINK=1)
+    target_link_libraries(opendj-tests PRIVATE Ableton::Link)
 endif()
 
 if(OPENDJ_VISUALIZER_AVAILABLE)

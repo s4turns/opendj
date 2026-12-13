@@ -1,6 +1,9 @@
 # Build output
 build/
 build-macos/
+build-release/
+build-rpm/
+dist/
 out/
 cmake-build-*/
 _deps/

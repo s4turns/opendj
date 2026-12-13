@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.22)
 
 project(OpenDJ
-    VERSION 0.1.0
+    VERSION 0.2.0
     DESCRIPTION "Free and open source DJ software"
     LANGUAGES C CXX)
 
@@ -192,6 +192,24 @@ if(OPENDJ_ONNXRUNTIME_ROOT AND EXISTS "${OPENDJ_ONNXRUNTIME_ROOT}/include/onnxru
     endfunction()
 endif()
 
+# Ableton Link shares tempo and beat with other applications on the network. It
+# is GPLv2 or later, so it can be part of this, and is nothing but headers. Its
+# own CMake file is passed over: it would build Link's examples and tests, and
+# set this project's C++ standard back to 17.
+option(OPENDJ_ENABLE_LINK "Share tempo with other applications through Ableton Link" ON)
+
+if(OPENDJ_ENABLE_LINK)
+    FetchContent_Declare(ableton_link
+        GIT_REPOSITORY https://github.com/Ableton/link.git
+        GIT_TAG        Link-4.1.1
+        GIT_SHALLOW    TRUE
+        SOURCE_SUBDIR  no-cmake-file-here)
+    FetchContent_MakeAvailable(ableton_link)
+
+    include("${ableton_link_SOURCE_DIR}/cmake_include/ConfigureAbletonLink.cmake")
+    ConfigureAbletonLink("${ableton_link_SOURCE_DIR}")
+endif()
+
 # projectM draws the MilkDrop visuals, both in the window and into the
 # broadcast. Optional in the same spirit as OpenVINO above: a build without it
 # is a complete DJ application that simply has no visualiser.
@@ -298,10 +316,16 @@ endif()
 # drift apart. Nothing in here includes a UI header.
 set(OPENDJ_ENGINE_SOURCES
     ${CMAKE_SOURCE_DIR}/src/core/AudioEngine.cpp
+    ${CMAKE_SOURCE_DIR}/src/online/ArchiveCatalogue.cpp
+    ${CMAKE_SOURCE_DIR}/src/visual/CdgTrack.cpp
+    ${CMAKE_SOURCE_DIR}/src/online/ArchiveClient.cpp
     ${CMAKE_SOURCE_DIR}/src/core/Deck.cpp
     ${CMAKE_SOURCE_DIR}/src/core/AutoMix.cpp
+    ${CMAKE_SOURCE_DIR}/src/core/LinkSession.cpp
     ${CMAKE_SOURCE_DIR}/src/core/MixPoints.cpp
     ${CMAKE_SOURCE_DIR}/src/core/MicInput.cpp
+    ${CMAKE_SOURCE_DIR}/src/core/TimecodeInput.cpp
+    ${CMAKE_SOURCE_DIR}/src/core/TimecodeTracker.cpp
     ${CMAKE_SOURCE_DIR}/src/core/Mixer.cpp
     ${CMAKE_SOURCE_DIR}/src/core/MasterEffects.cpp
     ${CMAKE_SOURCE_DIR}/src/core/StemEffect.cpp
@@ -325,14 +349,29 @@ set(OPENDJ_ENGINE_SOURCES
     ${CMAKE_SOURCE_DIR}/src/analysis/StemModel.cpp
     ${CMAKE_SOURCE_DIR}/src/control/Action.cpp
     ${CMAKE_SOURCE_DIR}/src/control/ActionDispatcher.cpp
+    ${CMAKE_SOURCE_DIR}/src/control/KeyMap.cpp
     ${CMAKE_SOURCE_DIR}/src/control/MidiMapping.cpp
     ${CMAKE_SOURCE_DIR}/src/control/MidiLearn.cpp
     ${CMAKE_SOURCE_DIR}/src/control/MidiControlSurface.cpp
     ${CMAKE_SOURCE_DIR}/src/control/AlsaMidiCompat.cpp
+    ${CMAKE_SOURCE_DIR}/src/light/DmxOutput.cpp
+    ${CMAKE_SOURCE_DIR}/src/light/LightController.cpp
+    ${CMAKE_SOURCE_DIR}/src/light/LightSettings.cpp
+    ${CMAKE_SOURCE_DIR}/src/light/LightShow.cpp
+    ${CMAKE_SOURCE_DIR}/src/light/MulticastSocket.cpp
+    ${CMAKE_SOURCE_DIR}/src/light/Os2l.cpp
+    ${CMAKE_SOURCE_DIR}/src/light/SerialPort.cpp
+    ${CMAKE_SOURCE_DIR}/src/light/ServiceFinder.cpp
     ${CMAKE_SOURCE_DIR}/src/library/Library.cpp
     ${CMAKE_SOURCE_DIR}/src/library/LibraryScanner.cpp
+    ${CMAKE_SOURCE_DIR}/src/library/CollectionImport.cpp
+    ${CMAKE_SOURCE_DIR}/src/library/CoverArt.cpp
+    ${CMAKE_SOURCE_DIR}/src/library/ITunesImport.cpp
     ${CMAKE_SOURCE_DIR}/src/library/RekordboxImport.cpp
+    ${CMAKE_SOURCE_DIR}/src/library/SeratoImport.cpp
+    ${CMAKE_SOURCE_DIR}/src/library/TagContainers.cpp
     ${CMAKE_SOURCE_DIR}/src/library/TagReader.cpp
+    ${CMAKE_SOURCE_DIR}/src/library/TagWriter.cpp
     ${CMAKE_SOURCE_DIR}/src/visual/Visualizer.cpp)
 
 # ---------------------------------------------------------------------------
@@ -342,7 +381,8 @@ set(OPENDJ_MACOS_APP_OPTIONS)
 if(APPLE)
     list(APPEND OPENDJ_MACOS_APP_OPTIONS
         MICROPHONE_PERMISSION_ENABLED TRUE
-        MICROPHONE_PERMISSION_TEXT "OpenDJ uses audio input for the microphone mixer and broadcasts.")
+        MICROPHONE_PERMISSION_TEXT "OpenDJ uses audio input for the microphone mixer, broadcasts, and turntables with control records."
+        PLIST_TO_MERGE "<plist><dict><key>NSLocalNetworkUsageDescription</key><string>OpenDJ uses the local network to share its tempo with other music applications through Ableton Link, and to control lights.</string></dict></plist>")
 endif()
 
 juce_add_gui_app(OpenDJ
@@ -355,7 +395,7 @@ juce_add_gui_app(OpenDJ
     # from these: an .ico on Windows, an .icns in a macOS bundle.
     ICON_BIG      ${CMAKE_SOURCE_DIR}/images/icon.png
     ICON_SMALL    ${CMAKE_SOURCE_DIR}/images/icon-256.png
-    NEEDS_CURL    FALSE
+    NEEDS_CURL    TRUE
     ${OPENDJ_MACOS_APP_OPTIONS})
 
 if(APPLE)
@@ -371,8 +411,14 @@ target_sources(OpenDJ PRIVATE
     src/app/Settings.cpp
     src/ui/BeatMatchComponent.cpp
     src/ui/BrowserComponent.cpp
+    src/ui/TagEditorComponent.cpp
     src/ui/DeckComponent.cpp
     src/ui/BeatGridEditor.cpp
+    src/ui/KeyboardSetupComponent.cpp
+    src/ui/LightsComponent.cpp
+    src/ui/TimecodeSetupComponent.cpp
+    src/ui/ArchiveComponent.cpp
+    src/ui/KaraokeComponent.cpp
     src/ui/MidiSetupComponent.cpp
     src/ui/PlatterComponent.cpp
     src/ui/WaveformComponent.cpp
@@ -386,9 +432,17 @@ target_sources(OpenDJ PRIVATE
 
 target_include_directories(OpenDJ PRIVATE src)
 
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    target_link_options(OpenDJ PRIVATE "LINKER:--as-needed")
+endif()
+
+# HTTPS for the Internet Archive tab. On Linux that is libcurl, loaded the
+# first time it is wanted, so OpenDJ still starts on a system without it and
+# only that tab says so. --as-needed keeps the linker from making it a hard
+# dependency all the same. NEEDS_CURL above sets JUCE_USE_CURL itself.
 target_compile_definitions(OpenDJ PRIVATE
     JUCE_WEB_BROWSER=0
-    JUCE_USE_CURL=0
+    JUCE_LOAD_CURL_SYMBOLS_LAZILY=1
     JUCE_STRICT_REFCOUNTEDPOINTER=1
     # VST3 effects in the master FX slots. JUCE carries the VST3 SDK itself,
     # so this needs nothing installed.
@@ -427,6 +481,11 @@ endif()
 
 if(OPENDJ_HAVE_ONNXRUNTIME)
     opendj_use_onnxruntime(OpenDJ)
+endif()
+
+if(OPENDJ_ENABLE_LINK)
+    target_compile_definitions(OpenDJ PRIVATE OPENDJ_HAVE_LINK=1)
+    target_link_libraries(OpenDJ PRIVATE Ableton::Link)
 endif()
 
 if(OPENDJ_VISUALIZER_AVAILABLE)
@@ -514,6 +573,55 @@ if(UNIX AND NOT APPLE)
     install(FILES packaging/opendj.svg
             DESTINATION "${CMAKE_INSTALL_DATADIR}/icons/hicolor/scalable/apps"
             COMPONENT opendj)
+
+    # -----------------------------------------------------------------------
+    # Packaging: `cpack -G RPM` in the build folder, which is what
+    # scripts/package-fedora.sh does. Only the opendj component goes in, for
+    # the same reason the install above names it: JUCE's own install rules
+    # would otherwise put its CMake package and build tool in too.
+    # -----------------------------------------------------------------------
+    set(CPACK_PACKAGE_NAME "opendj")
+    set(CPACK_PACKAGE_VENDOR "OpenDJ")
+    set(CPACK_PACKAGE_CONTACT "OpenDJ <https://github.com/s4turns/opendj>")
+    set(CPACK_PACKAGE_DESCRIPTION_SUMMARY "${PROJECT_DESCRIPTION}")
+    set(CPACK_PACKAGE_HOMEPAGE_URL "https://github.com/s4turns/opendj")
+    set(CPACK_RESOURCE_FILE_LICENSE "${CMAKE_SOURCE_DIR}/LICENSE")
+    set(CPACK_PACKAGING_INSTALL_PREFIX "/usr")
+    # A one-package build ignores the component list and packs everything,
+    # so it has to be a component build that puts its one component in one
+    # package under the plain name.
+    set(CPACK_COMPONENTS_ALL opendj)
+    set(CPACK_RPM_COMPONENT_INSTALL ON)
+    set(CPACK_COMPONENTS_GROUPING ALL_COMPONENTS_IN_ONE)
+    set(CPACK_STRIP_FILES ON)
+
+    set(CPACK_RPM_PACKAGE_LICENSE "GPL-3.0-or-later")
+    set(CPACK_RPM_PACKAGE_GROUP "Applications/Multimedia")
+    set(CPACK_RPM_PACKAGE_URL "${CPACK_PACKAGE_HOMEPAGE_URL}")
+    set(CPACK_RPM_PACKAGE_DESCRIPTION
+        "Free and open source DJ software: decks with time stretching and key lock, \
+a mixer with EQ and effects, beat matching, a library, controller mappings, \
+recording and broadcasting.")
+    set(CPACK_RPM_PACKAGE_RELEASE "1")
+    set(CPACK_RPM_PACKAGE_RELEASE_DIST ON)
+    set(CPACK_RPM_FILE_NAME RPM-DEFAULT)
+    # rpmbuild finds what the binary links, but JUCE opens X11 and its
+    # extensions with dlopen, so those have to be named. JACK is dlopen'd too
+    # and is optional: without it the program falls back to ALSA.
+    set(CPACK_RPM_PACKAGE_AUTOREQ ON)
+    set(CPACK_RPM_PACKAGE_REQUIRES
+        "libX11, libXext, libXinerama, libXrandr, libXcursor, libXcomposite, alsa-lib, freetype, fontconfig, hicolor-icon-theme, libcurl.so.4()(64bit)")
+    set(CPACK_RPM_PACKAGE_SUGGESTS "pipewire-jack-audio-connection-kit, ffmpeg")
+    # Directories every Fedora system already owns, which the package must not
+    # claim as its own or it conflicts with filesystem and hicolor-icon-theme.
+    set(CPACK_RPM_EXCLUDE_FROM_AUTO_FILELIST_ADDITION
+        /usr/share/applications
+        /usr/share/icons
+        /usr/share/icons/hicolor
+        /usr/share/icons/hicolor/scalable
+        /usr/share/icons/hicolor/scalable/apps)
+
+    include(CPack)
 endif()
 
 if(OPENDJ_BUILD_TESTS)

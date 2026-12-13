@@ -1,0 +1,146 @@
+name: build
+
+# Builds and tests on every system OpenDJ is for, on GitHub's machines. Every push to
+# main and testing on Gitea reaches GitHub through the mirror. Gitea reads this
+# file too, so each job asks where it is and is skipped anywhere but GitHub:
+# the Gitea server is a laptop, and nothing should build there.
+on:
+  push:
+    branches: [main, testing]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  fedora:
+    if: github.server_url == 'https://github.com'
+    runs-on: ubuntu-latest
+    container: fedora:latest
+    timeout-minutes: 90
+    steps:
+      # Before the checkout, which needs git to make a real clone.
+      - name: Install the build dependencies
+        run: >
+          dnf install -y
+          gcc-c++ cmake ninja-build git pkgconf-pkg-config
+          alsa-lib-devel pipewire-jack-audio-connection-kit-devel sqlite-devel libcurl-devel
+          freetype-devel fontconfig-devel
+          libX11-devel libXext-devel libXinerama-devel
+          libXrandr-devel libXcursor-devel libXcomposite-devel
+          mesa-libGL-devel
+
+      - uses: actions/checkout@v7
+
+      - name: Configure
+        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo
+
+      - name: Build
+        run: cmake --build build --parallel
+
+      - name: Test
+        run: ctest --test-dir build --output-on-failure
+
+  debian:
+    if: github.server_url == 'https://github.com'
+    runs-on: ubuntu-latest
+    # GitHub's own machine is Ubuntu, so Debian comes as a container.
+    container: debian:stable
+    timeout-minutes: 90
+    steps:
+      - name: Install the build dependencies
+        run: >
+          apt-get update && apt-get install -y --no-install-recommends
+          ca-certificates build-essential cmake ninja-build git pkg-config
+          libasound2-dev libjack-jackd2-dev libsqlite3-dev libcurl4-openssl-dev
+          libfreetype-dev libfontconfig1-dev
+          libx11-dev libxext-dev libxinerama-dev
+          libxrandr-dev libxcursor-dev libxcomposite-dev
+          libgl1-mesa-dev
+
+      - uses: actions/checkout@v7
+
+      - name: Configure
+        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo
+
+      - name: Build
+        run: cmake --build build --parallel
+
+      - name: Test
+        run: ctest --test-dir build --output-on-failure
+
+  windows:
+    if: github.server_url == 'https://github.com'
+    # As package-windows uses, so a check here says something about a release.
+    runs-on: windows-2022
+    timeout-minutes: 90
+    env:
+      OPENVINO_URL: https://storage.openvinotoolkit.org/repositories/openvino/packages/2026.3/windows/openvino_toolkit_windows_2026.3.0.22451.bd8d6542e3c_x86_64.zip
+      OPENVINO_SHA256: 4b26374eb342c3e0e4488b230cf8a16b6327e22b1ef12e45e5533cead06a66e3
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v7
+
+      # So that stem separation is compiled and tested too: without OpenVINO
+      # the build quietly leaves it out.
+      - name: Fetch OpenVINO
+        run: |
+          $ProgressPreference = 'SilentlyContinue'
+          $zip = Join-Path $env:RUNNER_TEMP 'openvino.zip'
+          $folder = Join-Path $env:RUNNER_TEMP 'openvino'
+          Invoke-WebRequest $env:OPENVINO_URL -OutFile $zip
+          $hash = (Get-FileHash -Algorithm SHA256 $zip).Hash
+          if ($hash -ne $env:OPENVINO_SHA256) { throw "OpenVINO's checksum is $hash, not $env:OPENVINO_SHA256." }
+          Expand-Archive $zip $folder
+          $config = Get-ChildItem $folder -Recurse -Filter OpenVINOConfig.cmake | Select-Object -First 1
+          if (-not $config) { throw 'There is no OpenVINOConfig.cmake in the archive.' }
+          "OpenVINO_DIR=$($config.DirectoryName)" >> $env:GITHUB_ENV
+
+      - name: Build and test
+        run: ./scripts/build.ps1 -Config RelWithDebInfo -Test
+
+  macos:
+    if: github.server_url == 'https://github.com'
+    # Each kind of Mac on its own hardware, and one failing does not hide what
+    # the other has to say.
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: arm64
+            runner: macos-15
+          - arch: x86_64
+            runner: macos-15-intel
+    # The README's buttons find each job by its name.
+    name: macos-${{ matrix.arch }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 120
+    env:
+      ARCH: ${{ matrix.arch }}
+      ONNXRUNTIME_VERSION: 1.31.0
+      ONNXRUNTIME_SHA256: 1031b36dd3bdaa8d976a6130d9cf2a05e9be320b93ae804f8427b91dc3432afc
+    steps:
+      - uses: actions/checkout@v7
+
+      # For stems on Apple Silicon. There is no Intel build of it.
+      - name: Fetch ONNX Runtime
+        if: matrix.arch == 'arm64'
+        run: |
+          name="onnxruntime-osx-arm64-$ONNXRUNTIME_VERSION"
+          cd "$RUNNER_TEMP"
+          curl -fsSL --retry 3 -o "$name.tgz" \
+            "https://github.com/microsoft/onnxruntime/releases/download/v$ONNXRUNTIME_VERSION/$name.tgz"
+          echo "$ONNXRUNTIME_SHA256  $name.tgz" | shasum -a 256 -c -
+          tar xzf "$name.tgz"
+          echo "ONNXRUNTIME_DIR=$RUNNER_TEMP/$name" >> "$GITHUB_ENV"
+
+      - name: Build and test
+        run: |
+          if [ "$ARCH" = arm64 ]; then
+            scripts/build-macos.sh --test --arch arm64 --onnxruntime "$ONNXRUNTIME_DIR"
+          else
+            scripts/build-macos.sh --test --arch "$ARCH"
+          fi

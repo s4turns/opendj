@@ -190,6 +190,74 @@ TEST_CASE ("a loaded deck that is not playing is silent", "[engine][decks]")
     REQUIRE (h.render (0) == 0.0f);
 }
 
+TEST_CASE ("a preview is heard in the headphones and nowhere else", "[engine][preview]")
+{
+    ScopedJuce scoped;
+    ToneFile tone;
+
+    for (int deckIndex = 0; deckIndex < AudioEngine::numDecks; ++deckIndex)
+    {
+        INFO ("deck " << deckIndex);
+
+        Harness h;
+        auto& deck = h.engine.getDeck (deckIndex);
+        REQUIRE (deck.loadFile (tone.get()));
+        h.engine.getMixer().setCueGain (1.0f);
+        h.engine.getMixer().setCueMix (0.0f);
+
+        // Stopped, so anything in the speakers at all came from the preview.
+        deck.startPreview (0.5);
+        REQUIRE (h.render (2) > 0.1f);
+        REQUIRE (h.render (3) > 0.1f);
+        REQUIRE (h.render (0) == 0.0f);
+        REQUIRE (h.render (1) == 0.0f);
+
+        deck.stopPreview();
+        REQUIRE (h.render (2) == 0.0f);
+    }
+}
+
+TEST_CASE ("what the room hears is the same to the sample with a preview running", "[engine][preview]")
+{
+    ScopedJuce scoped;
+    ToneFile tone;
+    Harness with, without;
+
+    with.loadAndPlay (0, tone.get());
+    without.loadAndPlay (0, tone.get());
+    with.engine.getDeck (0).startPreview (1.0);
+
+    for (int block = 0; block < 40; ++block)
+    {
+        with.render (0, 1);
+        without.render (0, 1);
+
+        REQUIRE (with.storage[0] == without.storage[0]);
+        REQUIRE (with.storage[1] == without.storage[1]);
+    }
+}
+
+TEST_CASE ("a preview takes the place of the deck's own cue rather than joining it", "[engine][preview]")
+{
+    ScopedJuce scoped;
+    ToneFile tone;
+    Harness h;
+
+    h.loadAndPlay (0, tone.get());
+    auto& mixer = h.engine.getMixer();
+    mixer.setCueGain (0.2f);
+    mixer.setCueMix (0.0f);
+    mixer.setChannelCue (0, true);
+
+    const auto deckAlone = h.render (2);
+    h.engine.getDeck (0).startPreview (1.0);
+    const auto previewing = h.render (2);
+
+    REQUIRE (deckAlone > 0.01f);
+    REQUIRE (previewing < deckAlone * 1.1f);
+    REQUIRE (previewing > deckAlone * 0.5f);
+}
+
 TEST_CASE ("two decks together are louder than one", "[engine][decks]")
 {
     ScopedJuce scoped;
@@ -622,4 +690,69 @@ TEST_CASE ("matching keys takes the short way, and allows for a key already move
         REQUIRE (follower.getKeyShift() == 3);
         REQUIRE_FALSE (engine.matchDeckKey (0, 0));
     }
+}
+
+TEST_CASE ("where the music is on its grid is the deck the room hears's", "[engine][lights]")
+{
+    ScopedJuce scoped;
+    ToneFile tone (10.0, 330.0);
+    Harness h;
+    auto& engine = h.engine;
+
+    REQUIRE (engine.getBeatPosition().deck == -1);
+
+    auto& deck = engine.getDeck (1);
+    REQUIRE (deck.loadFile (tone.get()));
+    REQUIRE (deck.setBeatGrid (120.0, 0.25));
+    deck.seekToSeconds (3.0);
+    h.render (0, 1);
+    REQUIRE (engine.getBeatPosition().deck == -1);      // on a deck, but not playing
+
+    deck.play();
+    h.render (0, 4);
+
+    auto position = engine.getBeatPosition();
+    REQUIRE (position.deck == 1);
+    REQUIRE_THAT (position.bpm, WithinAbs (120.0, 1.0e-9));
+    REQUIRE_THAT (position.beat, WithinAbs ((deck.getPositionSeconds() - 0.25) / 0.5, 1.0e-9));
+    REQUIRE_THAT (engine.getBeatPosition (0.1).beat - position.beat, WithinAbs (0.2, 1.0e-9));
+    REQUIRE_THAT (engine.getBeatPosition (-0.1).beat - position.beat, WithinAbs (-0.2, 1.0e-9));
+
+    // Faster, there is more of the music in the time ahead.
+    deck.setTempoRatio (1.1);
+    position = engine.getBeatPosition();
+    REQUIRE_THAT (position.bpm, WithinAbs (132.0, 1.0e-9));
+    REQUIRE_THAT (engine.getBeatPosition (0.1).beat - position.beat, WithinAbs (0.22, 1.0e-9));
+
+    // After the end of a loop is the start of it, however far ahead.
+    REQUIRE (deck.setLoopBeats (2.0));
+    h.render (0, 4);
+    REQUIRE (deck.isLoopEnabled());
+    const auto start = deck.getLoopStartSeconds(), end = deck.getLoopEndSeconds();
+    const auto now = deck.getPositionSeconds();
+    REQUIRE (now < end);
+    const auto toTheEnd = (end - now) / 1.1;
+    const auto beatOf = [] (double seconds) { return (seconds - 0.25) / 0.5; };
+
+    REQUIRE_THAT (engine.getBeatPosition (toTheEnd - 0.01).beat, WithinAbs (beatOf (end - 0.011), 1.0e-6));
+    REQUIRE_THAT (engine.getBeatPosition (toTheEnd + 0.01).beat, WithinAbs (beatOf (start + 0.011), 1.0e-6));
+    REQUIRE_THAT (engine.getBeatPosition (toTheEnd + (end - start) / 1.1 + 0.01).beat, WithinAbs (beatOf (start + 0.011), 1.0e-6));
+    deck.clearLoop();
+
+    // Louder, another deck is what the room hears.
+    auto& louder = engine.getDeck (0);
+    REQUIRE (louder.loadFile (tone.get()));
+    REQUIRE (louder.setBeatGrid (100.0, 0.0));
+    louder.play();
+    engine.getMixer().setChannelFader (1, 0.2f);
+    h.render (0, 4);
+    REQUIRE (engine.getBeatPosition().deck == 0);
+
+    // With no grid there is no saying where it is.
+    REQUIRE (louder.loadFile (tone.get()));
+    deck.pause();
+    louder.play();
+
+    if (const auto analysis = louder.getAnalysis(); analysis == nullptr || ! analysis->hasTempo())
+        REQUIRE (engine.getBeatPosition().deck == -1);
 }

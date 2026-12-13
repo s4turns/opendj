@@ -39,6 +39,22 @@ namespace
         state.waveformZoomSeconds = 8.0;
         state.camelotKeys = true;
         state.autoGain = true;
+        state.link = true;
+
+        state.lights.os2l = true;
+        state.lights.os2lAddress = "lights.local";
+        state.lights.buttons[4] = "strobe";
+        state.lights.dmx = true;
+        state.lights.connection = opendj::DmxConnection::sAcn;
+        state.lights.address = "2.0.0.10";
+        state.lights.universe = 9;
+        state.lights.serialPort = "/dev/cu.usbserial-1";
+        state.lights.fixtures = { { "Left", 1, "DRGB" }, { "Right", 5, "RGBW" } };
+        state.lights.program = opendj::LightProgram::chase;
+        state.turntables[1] = { 3, opendj::TimecodeRpm::fortyFive, 1300.0, opendj::TimecodeDirection::anticlockwise, 0.02f };
+        state.lights.brightness = 0.35f;
+        state.lights.leadMs = 40.0;
+        state.lights.sourceId = "00112233445566778899aabbccddeeff";
 
         state.samplerGain = 0.55f;
         state.samplerCue = true;
@@ -109,6 +125,30 @@ namespace
         REQUIRE_THAT (a.waveformZoomSeconds, WithinAbs (b.waveformZoomSeconds, 1.0e-9));
         REQUIRE (a.camelotKeys == b.camelotKeys);
         REQUIRE (a.autoGain == b.autoGain);
+        REQUIRE (a.link == b.link);
+
+        REQUIRE (a.lights.os2l == b.lights.os2l);
+
+        for (size_t c = 0; c < a.turntables.size(); ++c)
+        {
+            REQUIRE (a.turntables[c].inputPair == b.turntables[c].inputPair);
+            REQUIRE (a.turntables[c].rpm == b.turntables[c].rpm);
+            REQUIRE_THAT (a.turntables[c].carrierAt33, WithinAbs (b.turntables[c].carrierAt33, 1.0e-9));
+            REQUIRE (a.turntables[c].direction == b.turntables[c].direction);
+            REQUIRE_THAT (a.turntables[c].gateLevel, WithinAbs (b.turntables[c].gateLevel, 1.0e-6f));
+        }
+        REQUIRE (a.lights.os2lAddress == b.lights.os2lAddress);
+        REQUIRE (a.lights.buttons == b.lights.buttons);
+        REQUIRE (a.lights.dmx == b.lights.dmx);
+        REQUIRE (a.lights.connection == b.lights.connection);
+        REQUIRE (a.lights.address == b.lights.address);
+        REQUIRE (a.lights.universe == b.lights.universe);
+        REQUIRE (a.lights.serialPort == b.lights.serialPort);
+        REQUIRE (a.lights.fixtures == b.lights.fixtures);
+        REQUIRE (a.lights.program == b.lights.program);
+        REQUIRE_THAT (a.lights.brightness, WithinAbs (b.lights.brightness, 1.0e-4f));
+        REQUIRE_THAT (a.lights.leadMs, WithinAbs (b.lights.leadMs, 1.0e-9));
+        REQUIRE (a.lights.sourceId == b.lights.sourceId);
         REQUIRE_THAT (a.samplerGain, WithinAbs (b.samplerGain, 1.0e-4f));
         REQUIRE (a.samplerCue == b.samplerCue);
         REQUIRE (a.samplerFiles == b.samplerFiles);
@@ -477,4 +517,43 @@ TEST_CASE ("a settings file from before master effects loads their defaults", "[
     REQUIRE_THAT (patched.masterFx[0].wet[2], WithinAbs (0.25f, 1.0e-6f));
     REQUIRE (patched.masterFx[0].params[2] == defaults[0].params[2]);
     REQUIRE (patched.masterFx[1].type == defaults[1].type);
+}
+
+TEST_CASE ("each turntable's settings are kept, and a damaged entry falls back", "[settings][timecode]")
+{
+    opendj::TimecodeInput turntable;
+    turntable.setInputPair (2);
+    turntable.setRpm (opendj::TimecodeRpm::fortyFive);
+    turntable.setRecord (2000.0, opendj::TimecodeDirection::anticlockwise, 0.004f);
+
+    SessionState state;
+    state.captureTurntableFrom (3, turntable);
+
+    opendj::TimecodeInput restored;
+    SessionState::fromVar (state.toVar()).applyTurntableTo (3, restored);
+    CHECK (restored.getInputPair() == 2);
+    CHECK (restored.getRpm() == opendj::TimecodeRpm::fortyFive);
+    CHECK_THAT (restored.getCarrierAt33(), WithinAbs (2000.0, 1.0e-9));
+    CHECK (restored.getDirection() == opendj::TimecodeDirection::anticlockwise);
+    CHECK_THAT (restored.getGateLevel(), WithinAbs (0.004f, 1.0e-6f));
+
+    // Each deck starts on a pair of its own.
+    const SessionState fresh;
+    for (int c = 0; c < 4; ++c)
+        CHECK (fresh.turntables[(size_t) c].inputPair == c);
+
+    // An older file has none; a hand edited one may have nonsense.
+    const auto parsed = SessionState::fromVar (juce::JSON::parse (R"({ "turntables": [ 7, { "input_pair": 99, "rpm": 78,
+        "carrier_hz": "loud", "direction": 3, "gate": -1 } ] })"));
+    CHECK (parsed.turntables[0].inputPair == 0);
+    CHECK (parsed.turntables[1].inputPair == 3);
+    CHECK (parsed.turntables[1].rpm == opendj::TimecodeRpm::thirtyThree);
+    CHECK_THAT (parsed.turntables[1].carrierAt33, WithinAbs (1000.0, 1.0e-9));
+    CHECK (parsed.turntables[1].direction == opendj::TimecodeDirection::clockwise);
+    CHECK (parsed.turntables[1].gateLevel > 0.0f);
+    CHECK (parsed.turntables[2].inputPair == 2);
+
+    // Nobody controls a capture helper's deck number.
+    state.captureTurntableFrom (9, turntable);
+    state.applyTurntableTo (-1, restored);
 }

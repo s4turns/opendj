@@ -135,15 +135,7 @@ juce::Result MidiControlSurface::openDevice (const juce::String& inputIdentifier
         }
     }
 
-    // Pick the mapping that recognises this device, if one does.
-    for (size_t i = 0; i < mappings.size(); ++i)
-    {
-        if (mappings[i].matchesDeviceName (openDeviceName))
-        {
-            selectedMapping = static_cast<int> (i);
-            break;
-        }
-    }
+    chooseMappingFor (openDeviceName);
 
     trace (selectedMapping >= 0
             ? "selected mapping \"" + mappings[(size_t) selectedMapping].name + "\""
@@ -236,18 +228,53 @@ bool MidiControlSurface::isOpen() const
 
 juce::String MidiControlSurface::openFirstRecognisedDevice()
 {
-    for (const auto& device : availableInputs())
+    const auto inputs = availableInputs();
+
+    // Everything the decision is made from, written down before it is made, so
+    // that "not recognised" comes with the names that were actually compared.
+    juce::StringArray report;
+    report.add (juce::String (inputs.size()) + " MIDI input(s), "
+                 + juce::String ((int) mappings.size()) + " mapping(s)");
+
+    for (const auto& device : inputs)
+        report.add ("input \"" + device.name + "\" [" + device.identifier + "]");
+
+    for (const auto& mapping : mappings)
+        report.add ("mapping \"" + mapping.name + "\" answers to: "
+                     + (mapping.deviceNameHints.isEmpty() ? juce::String ("nothing")
+                                                          : mapping.deviceNameHints.joinIntoString (", ")));
+
+    const auto finish = [this, &report] (const juce::String& outcome)
+    {
+        report.add (outcome);
+
+        for (const auto& line : report)
+            trace (line);
+
+        recognitionReport = report.joinIntoString ("\n");
+    };
+
+    for (const auto& device : inputs)
     {
         for (const auto& mapping : mappings)
         {
             if (! mapping.matchesDeviceName (device.name))
                 continue;
 
-            if (openDevice (device.identifier).wasOk())
+            if (const auto result = openDevice (device.identifier); result.wasOk())
+            {
+                finish ("opened \"" + device.name + "\" with \"" + getSelectedMappingName() + "\"");
                 return getOpenDeviceName();
+            }
+            else
+            {
+                report.add ("\"" + device.name + "\" matched \"" + mapping.name
+                             + "\" but would not open: " + result.getErrorMessage());
+            }
         }
     }
 
+    finish ("no connected input matched any mapping");
     return {};
 }
 
@@ -289,12 +316,26 @@ int MidiControlSurface::loadMappingsFromFolder (const juce::File& folder)
         ++loaded;
     }
 
+    return loaded;
+}
+
+void MidiControlSurface::chooseMappingFor (const juce::String& deviceName)
+{
     std::lock_guard<std::mutex> lock (mappingMutex);
 
-    if (selectedMapping < 0 && ! mappings.empty())
-        selectedMapping = 0;
+    // If nothing recognises it, it gets nothing: another controller's mapping
+    // would misread it, and that mapping's handshake would be sent to hardware
+    // it was never meant for.
+    selectedMapping = -1;
 
-    return loaded;
+    for (size_t i = 0; i < mappings.size(); ++i)
+    {
+        if (mappings[i].matchesDeviceName (deviceName))
+        {
+            selectedMapping = static_cast<int> (i);
+            return;
+        }
+    }
 }
 
 juce::StringArray MidiControlSurface::getDeviceNameHints() const
@@ -808,6 +849,9 @@ bool feedbackStateFor (const AudioEngine& engine, const ActionDispatcher& dispat
 
         case Action::deckQuantizeToggle:
             return deck.isQuantizeEnabled();
+
+        case Action::deckTimecodeToggle:
+            return deck.isRecordControlled();
 
         case Action::loopIn:
         case Action::loopOut:

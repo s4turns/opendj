@@ -40,6 +40,19 @@ namespace tempo
         return best;
     }
 
+    /** How many of one tempo's beats go by to one of another's, when they are
+        the same tempo found an octave apart: 2 for 140 against 70, 0.5 for the
+        other way round. 1 when they are not near enough to be that at all. */
+    inline double beatsPerBeat (double bpm, double otherBpm) noexcept
+    {
+        if (bpm > 0.0 && otherBpm > 0.0)
+            for (const auto multiple : { 1.0, 0.5, 2.0 })
+                if (std::abs (bpm / (otherBpm * multiple) - 1.0) < 0.1)
+                    return multiple;
+
+        return 1.0;
+    }
+
     /** Whether a ratio is gentle enough to use unattended. A DJ nudges a few
         percent; stretching a track by a quarter to make a mix work sounds
         worse than the slight mismatch it fixes. */

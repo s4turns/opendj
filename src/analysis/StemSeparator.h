@@ -57,6 +57,11 @@ public:
         only looks at file sizes and dates, so it does not decode anything. */
     bool isCached (const juce::File& track) const;
 
+    /** Says that a track's stems are still about it, after its file was written
+        to without its audio changing. To be called only when isCached() was
+        true before that. */
+    void keepCached (const juce::File& track) const;
+
     /** Stems for a track that has been separated before, or null. Cheap enough
         to call on a load: it reads the cache and decodes, nothing more.
 

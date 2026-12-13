@@ -147,6 +147,17 @@ public:
         are stereo and the same length; master and cue are overwritten. */
     void processBlock (const std::array<juce::AudioBuffer<float>*, numChannels>& deckBuffers,
                        juce::AudioBuffer<float>& master,
+                       juce::AudioBuffer<float>& cue)
+    {
+        processBlock (deckBuffers, {}, master, cue);
+    }
+
+    /** The same with previews for the headphones. A channel with one has it on
+        the cue bus in place of the channel itself, whether or not its cue
+        button is on, and nowhere else. Null for a channel without. */
+    void processBlock (const std::array<juce::AudioBuffer<float>*, numChannels>& deckBuffers,
+                       const std::array<const juce::AudioBuffer<float>*, numChannels>& previews,
+                       juce::AudioBuffer<float>& master,
                        juce::AudioBuffer<float>& cue);
 
 private:

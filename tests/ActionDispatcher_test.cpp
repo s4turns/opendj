@@ -803,3 +803,390 @@ TEST_CASE ("a track measured on loading tells the library what it found", "[cont
     REQUIRE (cache.found.load() < 0.0);
     REQUIRE (cache.stored.load() == 0);   // the rest was known already, and not written over itself
 }
+
+TEST_CASE ("the preview can be started, moved and stopped from a controller", "[actions][preview]")
+{
+    AudioEngine engine;
+    ActionDispatcher dispatcher (engine);
+    ClickTrack track;
+    engine.prepareToPlay (48000.0, 512);
+
+    auto& deck = engine.getDeck (1);
+    REQUIRE (deck.loadFile (track.file.getFile()));
+    REQUIRE (deck.setBeatGrid (120.0, 0.0));
+
+    std::array<std::vector<float>, 4> storage;
+    std::array<float*, 4> outputs {};
+
+    for (size_t i = 0; i < storage.size(); ++i)
+    {
+        storage[i].assign (512, 0.0f);
+        outputs[i] = storage[i].data();
+    }
+
+    const auto run = [&]
+    {
+        for (int i = 0; i < 4; ++i)
+            engine.renderNextBlock (outputs.data(), 4, 512);
+    };
+
+    dispatcher.dispatch ({ Action::deckPreviewToggle, 1, 0, 1.0f });
+    dispatcher.dispatch ({ Action::deckPreviewToggle, 1, 0, 0.0f });   // letting go does nothing
+    REQUIRE (deck.isPreviewing());
+    run();
+    const auto start = deck.getPreviewSeconds();
+
+    // Slot 4 is four beats, slot 5 eight.
+    dispatcher.dispatch ({ Action::deckPreviewForward, 1, 4, 1.0f });
+    dispatcher.dispatch ({ Action::deckPreviewForward, 1, 4, 0.0f });
+    run();
+    REQUIRE (std::abs (deck.getPreviewSeconds() - start - 2.0) < 0.1);
+
+    dispatcher.dispatch ({ Action::deckPreviewBack, 1, 5, 1.0f });
+    run();
+    REQUIRE (std::abs (deck.getPreviewSeconds() - start + 2.0) < 0.2);
+
+    dispatcher.dispatch ({ Action::deckPreviewToggle, 1, 0, 1.0f });
+    REQUIRE_FALSE (deck.isPreviewing());
+    REQUIRE_FALSE (engine.getDeck (0).isPreviewing());
+}
+
+TEST_CASE ("Lights answer to keys and controllers", "[dispatcher][lights]")
+{
+    juce::ScopedJuceInitialiser_GUI juce;
+    AudioEngine engine;
+    ActionDispatcher dispatcher (engine);
+    auto& lights = engine.getLights();
+
+    const auto send = [&dispatcher] (Action action, int slot, float value) { dispatcher.dispatch ({ action, 0, slot, value }); };
+
+    send (Action::lightBlackout, 0, 1.0f);
+    send (Action::lightBlackout, 0, 0.0f);      // letting go does nothing
+    REQUIRE (lights.isBlackout());
+    send (Action::lightBlackout, 0, 1.0f);
+    REQUIRE_FALSE (lights.isBlackout());
+
+    send (Action::lightProgram, 2, 1.0f);
+    send (Action::lightProgram, 3, 0.0f);
+    REQUIRE (lights.getSettings().program == LightProgram::chase);
+    send (Action::lightProgram, 7, 1.0f);       // there is no such thing to do
+    REQUIRE (lights.getSettings().program == LightProgram::chase);
+
+    send (Action::lightBrightness, 0, 0.25f);
+    REQUIRE (lights.getSettings().brightness == 0.25f);
+
+    // With nothing to hear them these do nothing.
+    send (Action::lightButton, 1, 1.0f);
+    send (Action::lightCommand, 1, 0.5f);
+
+    juce::StreamingSocket software;
+    REQUIRE (software.createListener (0, "127.0.0.1"));
+
+    auto settings = lights.getSettings();
+    settings.os2l = true;
+    settings.os2lAddress = "127.0.0.1:" + juce::String (software.getBoundPort());
+    settings.buttons[1] = "fog";
+    lights.apply (settings);
+
+    REQUIRE (software.waitUntilReady (true, 8000) == 1);
+    const std::unique_ptr<juce::StreamingSocket> socket (software.waitForNextConnection());
+    REQUIRE (socket != nullptr);
+
+    const auto waitFor = [] (const std::function<bool()>& condition)
+    {
+        for (int i = 0; i < 800 && ! condition(); ++i)
+            juce::Thread::sleep (10);
+
+        return condition();
+    };
+
+    REQUIRE (waitFor ([&] { return lights.isOs2lConnected(); }));
+
+    send (Action::lightButton, 1, 1.0f);
+    send (Action::lightButton, 1, 0.0f);
+    send (Action::lightCommand, 4, 0.5f);
+
+    juce::String heard;
+
+    REQUIRE (waitFor ([&]
+    {
+        char data[512];
+
+        if (socket->waitUntilReady (true, 0) == 1)
+            if (const auto size = socket->read (data, sizeof (data), false); size > 0)
+                heard << juce::String::fromUTF8 (data, size);
+
+        return heard.contains ("cmd");
+    }));
+
+    REQUIRE (heard == R"({"evt":"btn","name":"fog","state":"on"}{"evt":"btn","name":"fog","state":"off"}{"evt":"cmd","id":5,"param":50.0})");
+}
+
+TEST_CASE ("a key or a controller puts a deck on its record and takes it off", "[dispatcher][timecode]")
+{
+    juce::ScopedJuceInitialiser_GUI juce;
+    AudioEngine engine;
+    ActionDispatcher dispatcher (engine);
+
+    REQUIRE (opendj::actionFromString ("deck.timecode_toggle") == Action::deckTimecodeToggle);
+    REQUIRE (opendj::toString (Action::deckTimecodeToggle) == "deck.timecode_toggle");
+    REQUIRE (opendj::actionTakesDeck (Action::deckTimecodeToggle));
+
+    dispatcher.dispatch ({ Action::deckTimecodeToggle, 1, 0, 1.0f });
+    dispatcher.dispatch ({ Action::deckTimecodeToggle, 1, 0, 0.0f });   // letting go does nothing
+    CHECK (engine.getDeck (1).isRecordControlled());
+    CHECK_FALSE (engine.getDeck (0).isRecordControlled());
+
+    dispatcher.dispatch ({ Action::deckTimecodeToggle, 1, 0, 1.0f });
+    CHECK_FALSE (engine.getDeck (1).isRecordControlled());
+}
+
+namespace
+{
+    /** Plays deck A of a harness for a time, so the audio thread's side of a
+        pad press, the seek and the shadow playhead, has happened. */
+    void playFor (PadHarness& h, double seconds)
+    {
+        juce::AudioBuffer<float> block (2, 512);
+        const auto blocks = juce::jmax (1, juce::roundToInt (seconds * 48000.0 / 512.0));
+
+        for (int i = 0; i < blocks; ++i)
+            h.engine.getDeck (0).processBlock (block);
+    }
+
+    void samplePad (PadHarness& h, int slot, bool down)
+    {
+        h.dispatcher.dispatch ({ Action::padSample, 0, slot, down ? 1.0f : 0.0f });
+    }
+
+    void hotCuePad (PadHarness& h, int slot, bool down)
+    {
+        h.dispatcher.dispatch ({ Action::hotCue, 0, slot, down ? 1.0f : 0.0f });
+    }
+}
+
+TEST_CASE ("in slicer mode a sampler pad repeats a beat of the track, not a sample", "[control][pads][slicer]")
+{
+    PadHarness h;
+    auto& deck = h.engine.getDeck (0);
+    const auto beat = deck.getAnalysis()->secondsPerBeat();
+
+    deck.seekToSeconds (10.2);
+    deck.play();
+    playFor (h, 0.2);
+
+    h.setMode (0x31);
+    const auto window = deck.getSliceWindowStart (deck.getPositionSeconds(), 8);
+    const auto before = deck.getPositionSeconds();
+
+    samplePad (h, 5, true);
+
+    // A one beat roll on the sixth beat of the eight around the playhead, and
+    // nothing from the sampler.
+    REQUIRE (deck.isLoopRolling());
+    REQUIRE_THAT (deck.getLoopStartSeconds(), Catch::Matchers::WithinAbs (window + 5.0 * beat, 0.001));
+    REQUIRE_THAT (deck.getLoopEndSeconds() - deck.getLoopStartSeconds(), Catch::Matchers::WithinAbs (beat, 0.001));
+    REQUIRE_FALSE (h.engine.getSampler().isSlotPlaying (5));
+
+    playFor (h, 1.5);
+    REQUIRE (deck.getPositionSeconds() >= deck.getLoopStartSeconds() - 0.05);
+    REQUIRE (deck.getPositionSeconds() <= deck.getLoopEndSeconds() + 0.05);
+
+    // Letting go lands where the track got to underneath.
+    samplePad (h, 5, false);
+    playFor (h, 0.02);
+
+    REQUIRE_FALSE (deck.isLoopRolling());
+    REQUIRE_FALSE (deck.isLoopEnabled());
+    REQUIRE_THAT (deck.getPositionSeconds(), Catch::Matchers::WithinAbs (before + 1.52, 0.05));
+}
+
+TEST_CASE ("a second slice keeps the track running underneath the first", "[control][pads][slicer]")
+{
+    PadHarness h;
+    auto& deck = h.engine.getDeck (0);
+    const auto beat = deck.getAnalysis()->secondsPerBeat();
+
+    // Early in a window of eight beats, so both presses cut from the same one.
+    deck.seekToSeconds (deck.getSliceWindowStart (6.0, 8) + 0.1);
+    deck.play();
+    playFor (h, 0.1);
+    h.setMode (0x31);
+
+    const auto window = deck.getSliceWindowStart (deck.getPositionSeconds(), 8);
+    const auto before = deck.getPositionSeconds();
+
+    samplePad (h, 0, true);
+    playFor (h, 0.6);
+    samplePad (h, 7, true);
+    playFor (h, 0.6);
+
+    REQUIRE_THAT (deck.getLoopStartSeconds(), Catch::Matchers::WithinAbs (window + 7.0 * beat, 0.001));
+
+    // The first pad letting go leaves the second one playing.
+    samplePad (h, 0, false);
+    REQUIRE (deck.isLoopRolling());
+
+    samplePad (h, 7, false);
+    playFor (h, 0.02);
+    REQUIRE_THAT (deck.getPositionSeconds(), Catch::Matchers::WithinAbs (before + 1.22, 0.05));
+}
+
+TEST_CASE ("slicer loop loops eight beats, and leaving the mode lets them go", "[control][pads][slicer]")
+{
+    PadHarness h;
+    auto& deck = h.engine.getDeck (0);
+    const auto beat = deck.getAnalysis()->secondsPerBeat();
+
+    deck.seekToSeconds (9.3);
+    deck.play();
+    playFor (h, 0.1);
+
+    h.setMode (0x32);
+    const auto window = deck.getSliceWindowStart (deck.getPositionSeconds(), 8);
+
+    REQUIRE (deck.isLoopEnabled());
+    REQUIRE_THAT (deck.getLoopStartSeconds(), Catch::Matchers::WithinAbs (window, 0.001));
+    REQUIRE_THAT (deck.getLoopEndSeconds(), Catch::Matchers::WithinAbs (window + 8.0 * beat, 0.001));
+
+    // A pad jumps to its beat of the loop and the loop stays.
+    samplePad (h, 2, true);
+    samplePad (h, 2, false);
+    playFor (h, 0.02);
+    REQUIRE (deck.getPositionSeconds() >= window + 2.0 * beat - 0.01);
+    REQUIRE (deck.getPositionSeconds() < window + 3.0 * beat);
+    REQUIRE (deck.isLoopEnabled());
+
+    h.setMode (0x30);
+    REQUIRE_FALSE (deck.isLoopEnabled());
+}
+
+TEST_CASE ("in sampler mode the same pads still play the sampler", "[control][pads][slicer]")
+{
+    PadHarness h;
+    auto& deck = h.engine.getDeck (0);
+
+    deck.play();
+    playFor (h, 0.1);
+    h.setMode (0x30);
+
+    samplePad (h, 0, true);
+    samplePad (h, 0, false);
+
+    REQUIRE_FALSE (deck.isLoopRolling());
+    REQUIRE_FALSE (deck.isLoopEnabled());
+}
+
+TEST_CASE ("cue loop loops two beats from a hot cue while its pad is held", "[control][pads][cueloop]")
+{
+    PadHarness h;
+    auto& deck = h.engine.getDeck (0);
+    const auto beat = deck.getAnalysis()->secondsPerBeat();
+
+    deck.seekToSeconds (3.0);
+    playFor (h, 0.02);
+    deck.hotCuePressed (2);
+    const auto cue = deck.getHotCueSeconds (2);
+
+    deck.seekToSeconds (12.0);
+    deck.play();
+    playFor (h, 0.1);
+    h.setMode (0x01);
+
+    hotCuePad (h, 2, true);
+    playFor (h, 0.05);
+
+    REQUIRE (deck.isLoopEnabled());
+    REQUIRE_THAT (deck.getLoopStartSeconds(), Catch::Matchers::WithinAbs (cue, 0.001));
+    REQUIRE_THAT (deck.getLoopEndSeconds(), Catch::Matchers::WithinAbs (cue + 2.0 * beat, 0.001));
+    REQUIRE (deck.getPositionSeconds() < cue + 0.2);
+
+    // Letting go carries on from inside the loop, and the cue is still there.
+    hotCuePad (h, 2, false);
+    REQUIRE_FALSE (deck.isLoopEnabled());
+    REQUIRE (deck.hasHotCue (2));
+}
+
+TEST_CASE ("cue loop on an empty pad sets the cue and loops from it", "[control][pads][cueloop]")
+{
+    PadHarness h;
+    auto& deck = h.engine.getDeck (0);
+
+    deck.seekToSeconds (6.0);
+    deck.play();
+    playFor (h, 0.1);
+    h.setMode (0x01);
+
+    hotCuePad (h, 4, true);
+
+    REQUIRE (deck.hasHotCue (4));
+    REQUIRE (deck.isLoopEnabled());
+    REQUIRE_THAT (deck.getLoopStartSeconds(), Catch::Matchers::WithinAbs (deck.getHotCueSeconds (4), 0.001));
+}
+
+TEST_CASE ("pitch play plays one hot cue at a pitch per pad", "[control][pads][pitchplay]")
+{
+    PadHarness h;
+    auto& deck = h.engine.getDeck (0);
+
+    deck.seekToSeconds (5.0);
+    playFor (h, 0.02);
+    deck.hotCuePressed (1);
+    deck.seekToSeconds (8.0);
+    playFor (h, 0.02);
+    deck.hotCuePressed (3);
+
+    // It starts on the first cue there is.
+    h.setMode (0x02);
+    REQUIRE (h.dispatcher.getPitchPlayCue (0) == 1);
+
+    // The middle range: pads 1 to 4 are 0 to 3 semitones, 5 to 8 are -4 to -1.
+    hotCuePad (h, 2, true);
+    REQUIRE (deck.getKeyShift() == 2);
+    playFor (h, 0.02);
+    REQUIRE_THAT (deck.getPositionSeconds(), Catch::Matchers::WithinAbs (deck.getHotCueSeconds (1), 0.02));
+
+    hotCuePad (h, 4, true);
+    REQUIRE (deck.getKeyShift() == -4);
+
+    // PARAM + takes the range up a step, and pad 1 is then 5 semitones up.
+    h.dispatcher.dispatch ({ Action::padParam, 0, 1, 1.0f });
+    REQUIRE (h.dispatcher.getPitchPlayRange (0) == 0);
+    hotCuePad (h, 0, true);
+    REQUIRE (deck.getKeyShift() == 5);
+
+    // What would clear a cue chooses it instead, and the cue stays.
+    h.dispatcher.dispatch ({ Action::hotCueClear, 0, 3, 1.0f });
+    REQUIRE (h.dispatcher.getPitchPlayCue (0) == 3);
+    REQUIRE (deck.hasHotCue (3));
+}
+
+TEST_CASE ("PARAM jumps by the jump length, and with shift halves and doubles it", "[control][pads]")
+{
+    PadHarness h;
+    auto& deck = h.engine.getDeck (0);
+    const auto beat = deck.getAnalysis()->secondsPerBeat();
+
+    deck.seekToSeconds (10.0);
+    playFor (h, 0.02);
+    h.setMode (0x00);
+    REQUIRE (h.dispatcher.getJumpBeats (0) == 4.0);
+
+    h.dispatcher.dispatch ({ Action::padParam, 0, 1, 1.0f });
+    playFor (h, 0.02);
+    REQUIRE_THAT (deck.getPositionSeconds(), Catch::Matchers::WithinAbs (10.0 + 4.0 * beat, 0.02));
+
+    h.dispatcher.dispatch ({ Action::padParamShift, 0, 0, 1.0f });
+    REQUIRE (h.dispatcher.getJumpBeats (0) == 2.0);
+
+    h.dispatcher.dispatch ({ Action::padParam, 0, 0, 1.0f });
+    playFor (h, 0.02);
+    REQUIRE_THAT (deck.getPositionSeconds(), Catch::Matchers::WithinAbs (10.0 + 2.0 * beat, 0.02));
+
+    // In loop mode shift resizes the loop instead.
+    h.setMode (0x10);
+    REQUIRE (deck.setLoopBeats (4.0));
+    h.dispatcher.dispatch ({ Action::padParamShift, 0, 1, 1.0f });
+    REQUIRE_THAT (deck.getLoopEndSeconds() - deck.getLoopStartSeconds(), Catch::Matchers::WithinAbs (8.0 * beat, 0.001));
+    REQUIRE (h.dispatcher.getJumpBeats (0) == 2.0);
+}

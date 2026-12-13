@@ -10,6 +10,9 @@
 #include "library/Library.h"
 #include "library/LibraryScanner.h"
 #include "ui/StemPrepareMenu.h"
+#include "ui/TagEditorComponent.h"
+
+#include "library/CollectionImport.h"
 
 #include <functional>
 #include <vector>
@@ -41,6 +44,9 @@ public:
         playlist tab can show it. */
     std::function<void()> onPlaylistsChanged;
 
+    /** What else to tell when a file's tags are written. */
+    TagEditorComponent::Hooks tagHooks;
+
     /** Offers stems in the right-click menu, for the selection. */
     StemPrepareMenu stemPrepareMenu;
 
@@ -66,6 +72,10 @@ public:
     /** Colours each row's key by how it would mix with this one. An invalid key
         means nothing is playing, and the colours go. */
     void setHarmonicReference (const MusicalKey& key);
+
+    /** The library's folders were changed from elsewhere, such as the
+        Internet Archive tab adding its own, so the list is read again. */
+    void foldersChanged() { refreshFolders(); }
 
     void paint (juce::Graphics& g) override;
     void resized() override;
@@ -105,6 +115,9 @@ private:
     void addFolderClicked();
     void removeFolderClicked();
     void importClicked();
+    void chooseImport (const juce::String& prompt, const juce::File& start, bool folder,
+                       std::function<ImportedCollection (const juce::File&)> read);
+    void editTags (const juce::File& file);
     juce::File folderForRow (int row) const;
 
     Library& library;
