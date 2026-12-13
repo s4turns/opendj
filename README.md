@@ -4,8 +4,8 @@
 
 | Branch | Build and tests |
 | --- | --- |
-| [`main`](https://git.interdo.me/interdome/opendj/actions?workflow=build.yml&branch=main) | [![main](https://git.interdo.me/interdome/opendj/actions/workflows/build.yml/badge.svg?branch=main)](https://git.interdo.me/interdome/opendj/actions?workflow=build.yml&branch=main) |
-| [`testing`](https://git.interdo.me/interdome/opendj/actions?workflow=build.yml&branch=testing) | [![testing](https://git.interdo.me/interdome/opendj/actions/workflows/build.yml/badge.svg?branch=testing)](https://git.interdo.me/interdome/opendj/actions?workflow=build.yml&branch=testing) |
+| [`main`](https://github.com/s4turns/opendj/actions/workflows/build.yml?query=branch%3Amain) | [![main](https://github.com/s4turns/opendj/actions/workflows/build.yml/badge.svg?branch=main)](https://github.com/s4turns/opendj/actions/workflows/build.yml?query=branch%3Amain) |
+| [`testing`](https://github.com/s4turns/opendj/actions/workflows/build.yml?query=branch%3Atesting) | [![testing](https://github.com/s4turns/opendj/actions/workflows/build.yml/badge.svg?branch=testing)](https://github.com/s4turns/opendj/actions/workflows/build.yml?query=branch%3Atesting) |
 
 Free and open source DJ software, built in C++ with [JUCE](https://juce.com).
 
@@ -586,13 +586,13 @@ Each package is made by one script, which builds in Release first:
 `--container` anywhere with Docker or Podman) and `scripts/package-macos.sh`. They leave their
 files, with SHA-256 checksums, in `dist/`. For a release, the Mac images are made with
 `scripts/package-macos.sh --arch arm64 --onnxruntime <dir>` and `--arch x86_64`, and the Fedora
-package by the **package** workflow on the server: started by hand from the Actions tab, it
+package by the **package-fedora** workflow on GitHub: started by hand from the Actions tab, it
 builds the RPM in a Fedora container, then installs it in a clean one and checks that it starts.
 
 A release goes out for every system or not at all. Before tagging one, build all four packages
-from the commit to be tagged; each script runs the tests and packs nothing if one fails. The
-server's checks on each push cover Fedora and Debian only, so this is where a problem on Windows or
-macOS shows. Publish the release once every file is there.
+from the commit to be tagged; each script runs the tests and packs nothing if one fails. Publish
+the release once every file is there. GitHub also builds and tests every push on Windows, macOS,
+Fedora and Debian, so a problem on any of them should show long before that.
 
 Nobody needs a machine of each kind for that. The **package-windows**, **package-macos** and
 **package-fedora** workflows make the files on GitHub's, then unpack or install each one and check

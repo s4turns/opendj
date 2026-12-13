@@ -2,8 +2,7 @@ name: package-fedora
 
 # Builds the Fedora package for a release on one of GitHub's machines, started
 # by hand like package-windows and package-macos beside it, so that all of a
-# release's files can come from one place. It is .gitea/workflows/package.yml
-# for GitHub: change both together.
+# release's files come from one place.
 on:
   workflow_dispatch:
     inputs:

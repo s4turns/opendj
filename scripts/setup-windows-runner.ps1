@@ -1,6 +1,7 @@
 <#
     Register this Windows machine as a Gitea Actions runner, so the `windows`
-    job in .gitea/workflows/build.yml has something to run on.
+    job ROADMAP.md describes has something to run on. Nothing uses it now:
+    the project's workflows run on GitHub's machines.
 
     The Linux runner cannot take that job: it advertises ubuntu-latest and has
     no MSVC. A Windows job needs a Windows machine.

@@ -3,10 +3,6 @@ name: package-windows
 # Builds the Windows zip for a release on one of GitHub's machines, started by
 # hand: Actions, package-windows, Run workflow. Anyone who can write to the
 # repository can start it, and anyone at all can in a fork of their own.
-#
-# It is here rather than beside package.yml because the Gitea server has only
-# a Linux runner. Gitea reads .gitea/workflows and leaves this folder alone;
-# GitHub gets it through the mirror and does the opposite.
 on:
   workflow_dispatch:
     inputs:

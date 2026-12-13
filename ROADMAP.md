@@ -21,7 +21,7 @@ that was listed after it except video.
 
 | # | Item | Status | Where it lives |
 | :---: | --- | :---: | --- |
-| 1 | Build system, GPLv3, CI | ✅ | `CMakeLists.txt`, `scripts/`, `.gitea/workflows/` |
+| 1 | Build system, GPLv3, CI | ✅ | `CMakeLists.txt`, `scripts/`, `.github/workflows/` |
 | 2 | Audio device setup, master and cue routing | ✅ | `src/core/AudioEngine.*`, `src/core/OutputRouter.*` |
 | 3 | Decks: load, play, pause, cue | ✅ | `src/core/Deck.*` |
 | 4 | Tempo fader | ✅ | `src/core/Deck.*`, `src/ui/DeckComponent.*` |
@@ -1185,47 +1185,41 @@ ASIO needs Steinberg's SDK, which is headers and cannot be shipped with anything
 
 ## Continuous integration
 
-`.gitea/workflows/build.yml` runs on pushes to `main` and `testing`, on pull requests, and on
-demand from the Actions tab. The README carries a status badge per branch; Gitea's badges are per
-workflow rather than per job, so one badge covers both platforms.
+Everything runs on GitHub's machines, which are free for public projects. The code reaches GitHub
+through Gitea's push mirror. Gitea reads the same files, so the jobs that start by themselves are
+skipped anywhere but GitHub: its own runner is the laptop it lives on.
 
-| Job | Runs on | Status |
-| --- | --- | :---: |
-| fedora | `fedora:latest` container on the Linux runner | ✅ |
-| debian | the Linux runner's own image | ✅ |
-| windows | removed, see below | ⬜ |
+`.github/workflows/build.yml` runs on pushes to `main` and `testing`, on pull requests on GitHub,
+and on demand from the Actions tab. The README carries a status badge per branch; a badge is for
+the whole workflow, so one covers every system.
 
-The Fedora and Debian jobs also run on GitHub, from `.github/workflows/build.yml`, where pull
-requests and forks can use them; Debian is the `debian:stable` container there. The two files are
-kept in step by hand.
+| Job | Runs on |
+| --- | --- |
+| fedora | `fedora:latest` container |
+| debian | `debian:stable` container |
+| windows | `windows-2022`, with OpenVINO |
+| macos | `macos-15` for Apple Silicon, with ONNX Runtime, and `macos-15-intel` for Intel |
 
-Releases are packaged by more workflows, each started by hand:
+A release's files come from three more workflows, each started by hand:
 
 | Workflow | Runs on | Makes |
 | --- | --- | --- |
-| `.gitea/workflows/package.yml` | the Linux runner | the Fedora RPM |
-| `.github/workflows/package-fedora.yml` | GitHub's `ubuntu-latest` | the same RPM |
-| `.github/workflows/package-windows.yml` | GitHub's `windows-2022` | the Windows zip |
-| `.github/workflows/package-macos.yml` | GitHub's `macos-15` and `macos-15-intel` | both Mac images |
-
-The Windows and Mac ones are only on GitHub because it lends Windows and Mac machines to public projects, and the
-Gitea server has only Linux. The code reaches GitHub through the push mirror. Gitea uses
-`.gitea/workflows` and ignores `.github/workflows` while it exists, so each side runs only its own.
+| `package-fedora.yml` | a `fedora` container | the Fedora RPM |
+| `package-windows.yml` | `windows-2022` | the Windows zip |
+| `package-macos.yml` | `macos-15` and `macos-15-intel` | both Mac images |
 
 | Detail | Why |
 | --- | --- |
-| The Fedora job installs `nodejs` and `git` first | `actions/checkout` is a JavaScript action and the stock image has neither. Without it the job fails in two seconds, long before a compiler is involved |
-| There is no Windows job | There was one, it worked, and it was removed: the only Windows runner was a desktop someone works on, and a five minute MSVC build per push made it unusable to type on. Windows is checked by building and testing there directly, which is what has actually caught things, including `NOMINMAX`, the MP3 bug and all three faults above |
-| A workflow has to be on `main` to get a button | Gitea and GitHub both list only the default branch's workflows. So a new or changed packaging workflow goes to `main` as well as `testing`, and those on GitHub take the commit to build as an input rather than building `main` |
+| Windows and macOS are checked on each push | 0.2.0 was tagged without anyone noticing that it did not compile on Windows (#55). A Windows job was once removed because its runner was a desktop someone works on; GitHub's machines have nobody typing on them |
+| A workflow has to be on `main` to get a button | GitHub lists only the default branch's workflows. So a new or changed packaging workflow goes to `main` as well as `testing`, and takes the commit to build as an input rather than building `main` |
 | The mirror's GitHub token needs the `workflow` scope | GitHub refuses a push that adds or changes a file in `.github/workflows` from a token without it, and the mirror then falls behind |
-| A restored Windows job should call `scripts/build.ps1` | The script finds CMake, Ninja and the MSVC environment inside Build Tools, so the machine needs nothing on PATH but git and node |
-
-The job is kept verbatim as a comment at the foot of the workflow file so it can be pasted back
-in one piece.
+| Gitea shows its checks as skipped | They ran on GitHub, or for a pull request on Gitea not at all, since GitHub does not build its branch. A skipped check does not stop a merge, so look at GitHub's for `testing` first |
 
 ### Restoring the Windows runner
 
-On a machine nobody is working on, with Build Tools, git and Node installed:
+Nothing needs this now. It is kept for anyone running these builds on a Gitea of their own, where
+the job is a checkout followed by `./scripts/build.ps1 -Config RelWithDebInfo -Test` in `pwsh`. On a
+machine nobody is working on, with Build Tools, git and Node installed:
 
 ```
 pwsh scripts/setup-windows-runner.ps1 -Token <registration token>
@@ -1256,11 +1250,10 @@ knowing before pointing this repository's CI at code you have not read.
 
 ### Reading a failed job's log
 
-The web endpoint serves it without a token, which is quicker than clicking through the UI:
+With GitHub's command line tool, signed in to any account:
 
 ```
-curl https://git.interdo.me/interdome/opendj/actions/runs/<run>/jobs/<job>/logs
+gh run view <run> --repo s4turns/opendj --log-failed
 ```
 
-Get both ids from `/api/v1/repos/interdome/opendj/actions/runs/<run>/jobs`. The API's own `/logs`
-route needs a token; the web one does not.
+The run's number is in its address, and `gh run list --repo s4turns/opendj` lists them.
