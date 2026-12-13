@@ -2,19 +2,14 @@
   <img src="images/banner.png" alt="OpenDJ, free and open source DJ software" width="900">
 </p>
 
-**`main`**
-[![Windows](https://img.shields.io/github/check-runs/s4turns/opendj/main?nameFilter=windows&label=Windows&logo=windows&style=for-the-badge)](https://github.com/s4turns/opendj/actions/workflows/build.yml?query=branch%3Amain)
-[![macOS Apple Silicon](https://img.shields.io/github/check-runs/s4turns/opendj/main?nameFilter=macos-arm64&label=macOS%20Apple%20Silicon&logo=apple&style=for-the-badge)](https://github.com/s4turns/opendj/actions/workflows/build.yml?query=branch%3Amain)
-[![macOS Intel](https://img.shields.io/github/check-runs/s4turns/opendj/main?nameFilter=macos-x86_64&label=macOS%20Intel&logo=apple&style=for-the-badge)](https://github.com/s4turns/opendj/actions/workflows/build.yml?query=branch%3Amain)
-[![Fedora](https://img.shields.io/github/check-runs/s4turns/opendj/main?nameFilter=fedora&label=Fedora&logo=fedora&style=for-the-badge)](https://github.com/s4turns/opendj/actions/workflows/build.yml?query=branch%3Amain)
-[![Debian](https://img.shields.io/github/check-runs/s4turns/opendj/main?nameFilter=debian&label=Debian&logo=debian&style=for-the-badge)](https://github.com/s4turns/opendj/actions/workflows/build.yml?query=branch%3Amain)
+<div align="center">
 
-**`testing`**
-[![Windows](https://img.shields.io/github/check-runs/s4turns/opendj/testing?nameFilter=windows&label=Windows&logo=windows&style=for-the-badge)](https://github.com/s4turns/opendj/actions/workflows/build.yml?query=branch%3Atesting)
-[![macOS Apple Silicon](https://img.shields.io/github/check-runs/s4turns/opendj/testing?nameFilter=macos-arm64&label=macOS%20Apple%20Silicon&logo=apple&style=for-the-badge)](https://github.com/s4turns/opendj/actions/workflows/build.yml?query=branch%3Atesting)
-[![macOS Intel](https://img.shields.io/github/check-runs/s4turns/opendj/testing?nameFilter=macos-x86_64&label=macOS%20Intel&logo=apple&style=for-the-badge)](https://github.com/s4turns/opendj/actions/workflows/build.yml?query=branch%3Atesting)
-[![Fedora](https://img.shields.io/github/check-runs/s4turns/opendj/testing?nameFilter=fedora&label=Fedora&logo=fedora&style=for-the-badge)](https://github.com/s4turns/opendj/actions/workflows/build.yml?query=branch%3Atesting)
-[![Debian](https://img.shields.io/github/check-runs/s4turns/opendj/testing?nameFilter=debian&label=Debian&logo=debian&style=for-the-badge)](https://github.com/s4turns/opendj/actions/workflows/build.yml?query=branch%3Atesting)
+| Build | Windows | macOS Apple Silicon | macOS Intel | Fedora | Debian |
+| :--- | :---: | :---: | :---: | :---: | :---: |
+| [main](https://github.com/s4turns/opendj/actions/workflows/build.yml?query=branch%3Amain) | [![Windows on main](https://img.shields.io/github/check-runs/s4turns/opendj/main?nameFilter=windows&label=&style=flat-square)](https://github.com/s4turns/opendj/actions/workflows/build.yml?query=branch%3Amain) | [![macOS Apple Silicon on main](https://img.shields.io/github/check-runs/s4turns/opendj/main?nameFilter=macos-arm64&label=&style=flat-square)](https://github.com/s4turns/opendj/actions/workflows/build.yml?query=branch%3Amain) | [![macOS Intel on main](https://img.shields.io/github/check-runs/s4turns/opendj/main?nameFilter=macos-x86_64&label=&style=flat-square)](https://github.com/s4turns/opendj/actions/workflows/build.yml?query=branch%3Amain) | [![Fedora on main](https://img.shields.io/github/check-runs/s4turns/opendj/main?nameFilter=fedora&label=&style=flat-square)](https://github.com/s4turns/opendj/actions/workflows/build.yml?query=branch%3Amain) | [![Debian on main](https://img.shields.io/github/check-runs/s4turns/opendj/main?nameFilter=debian&label=&style=flat-square)](https://github.com/s4turns/opendj/actions/workflows/build.yml?query=branch%3Amain) |
+| [testing](https://github.com/s4turns/opendj/actions/workflows/build.yml?query=branch%3Atesting) | [![Windows on testing](https://img.shields.io/github/check-runs/s4turns/opendj/testing?nameFilter=windows&label=&style=flat-square)](https://github.com/s4turns/opendj/actions/workflows/build.yml?query=branch%3Atesting) | [![macOS Apple Silicon on testing](https://img.shields.io/github/check-runs/s4turns/opendj/testing?nameFilter=macos-arm64&label=&style=flat-square)](https://github.com/s4turns/opendj/actions/workflows/build.yml?query=branch%3Atesting) | [![macOS Intel on testing](https://img.shields.io/github/check-runs/s4turns/opendj/testing?nameFilter=macos-x86_64&label=&style=flat-square)](https://github.com/s4turns/opendj/actions/workflows/build.yml?query=branch%3Atesting) | [![Fedora on testing](https://img.shields.io/github/check-runs/s4turns/opendj/testing?nameFilter=fedora&label=&style=flat-square)](https://github.com/s4turns/opendj/actions/workflows/build.yml?query=branch%3Atesting) | [![Debian on testing](https://img.shields.io/github/check-runs/s4turns/opendj/testing?nameFilter=debian&label=&style=flat-square)](https://github.com/s4turns/opendj/actions/workflows/build.yml?query=branch%3Atesting) |
+
+</div>
 
 Free and open source DJ software, built in C++ with [JUCE](https://juce.com).
 
