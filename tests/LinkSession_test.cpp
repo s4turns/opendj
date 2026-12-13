@@ -92,7 +92,16 @@ namespace
                     player->engine.updateLink();
             }
 
-            std::this_thread::sleep_until (start + std::chrono::duration_cast<Clock::duration> (block * (i + 1)));
+            const auto due = start + std::chrono::duration_cast<Clock::duration> (block * (i + 1));
+
+            // A sound card is never late, but macOS may wake a program with no
+            // window up to 75 ms late to save power, so there it stays awake.
+           #if JUCE_MAC
+            while (Clock::now() < due)
+                std::this_thread::yield();
+           #else
+            std::this_thread::sleep_until (due);
+           #endif
         }
     }
 
