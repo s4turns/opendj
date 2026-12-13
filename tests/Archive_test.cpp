@@ -10,6 +10,7 @@
 
 #include <deque>
 #include <map>
+#include <mutex>
 
 using Catch::Matchers::WithinAbs;
 namespace archive = opendj::archive;
@@ -56,7 +57,12 @@ namespace
                       const std::function<bool (juce::int64, juce::int64)>& keepGoing) override
         {
             const auto address = url.toString (true);
-            asked.push_back (address);
+
+            {
+                // A search and an item are fetched on threads of their own.
+                std::lock_guard<std::mutex> lock (mutex);
+                asked.push_back (address);
+            }
 
             for (const auto& [prefix, answer] : answers)
             {
@@ -99,6 +105,7 @@ namespace
 
         std::map<juce::String, Answer> answers;
         std::vector<juce::String> asked;
+        std::mutex mutex;
     };
 
     /** A client whose answers wait in a queue until the test takes them. */
