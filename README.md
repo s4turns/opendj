@@ -24,7 +24,7 @@ backspin, reverse and censor, named hot cues, a sampler with four banks that can
 a mic and an aux input, playlists and automix with smart crossfades, rekordbox import, a searchable
 track library, set recording to WAV, FLAC or MP3 with a tracklist, broadcasting to Icecast and RTMP,
 MilkDrop visuals, MIDI learn, and Roland DJ-202 support including its own audio interface and its
-platters, with seven more controllers mapped from Mixxx's work and waiting to be tried.
+platters, with ten more controllers mapped from Mixxx's work and waiting to be tried.
 
 ## Design goals
 
@@ -533,8 +533,9 @@ Mappings ship for these:
 | Controller | Tried on the hardware |
 | --- | --- |
 | Roland DJ-202 | Yes |
-| Pioneer DDJ-FLX4, DDJ-400 | Not yet |
-| Hercules DJControl Inpulse 200, Inpulse 300, Starlight | Not yet |
+| Pioneer DDJ-FLX4, DDJ-400, DDJ-SB3 | Not yet |
+| Hercules DJControl Inpulse 200, Inpulse 300, Inpulse 500, Starlight | Not yet |
+| Numark Mixtrack Platinum FX | Not yet |
 | Denon MC4000 | Not yet |
 | Reloop Mixage | Not yet |
 

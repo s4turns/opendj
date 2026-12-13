@@ -66,7 +66,7 @@ that was listed after it except video.
 | Control records (#30) | 🚧 | `src/core/TimecodeTracker.*`, `TimecodeInput.*`, `Deck::processBlock`'s platter, `src/ui/TimecodeSetupComponent.*`. Relative mode only. Tested with synthesised records, not yet with a turntable |
 | Sandbox preview (#26) | ✅ | `Deck::startPreview`, `Deck::renderPreview`: a second playhead on the cue bus alone. The master is the same to the sample with one running. Not yet heard on real headphones |
 | Keyboard shortcuts of your own (#27) | ✅ | `src/control/KeyMap.*`, `src/ui/KeyboardSetupComponent.*`: any key on any action a button can do |
-| Controllers beyond the DJ-202 (#4) | 🚧 | Seven mappings in `mappings/`, translated from Mixxx's by `scripts/import-mixxx-mapping.py`. Tested by reading them back, not yet on any of the hardware. See Controllers below |
+| Controllers beyond the DJ-202 (#4) | 🚧 | Ten mappings in `mappings/`, translated from Mixxx's by `scripts/import-mixxx-mapping.py`. Tested by reading them back, not yet on any of the hardware. See Controllers below |
 | Library import (#23) | ✅ | `src/library/`: `RekordboxImport.*` with grids, hot cues, playlists, colours, ratings and comments; `ITunesImport.*` with ratings, comments and playlists; `SeratoImport.*` with crates, colours, grids and hot cues. Serato's format is undocumented and follows Mixxx's reading of it; not yet tried on a real Serato library |
 | Tag editor and cover art (#23) | ✅ | `src/library/TagWriter.*` and `CoverArt.*`, `src/ui/TagEditorComponent.*`. Written into MP3 and FLAC, whose audio and other tags are kept to the byte; other kinds are kept in the library |
 | Stems on the GPU (#36) | ✅ | `src/analysis/StemModel.*`: ONNX Runtime with CUDA on an NVIDIA card, OpenVINO on Intel graphics or the CPU. A five minute track takes 27 s on an RTX 4070 against 118 s on the CPU. Core ML on a Mac: a six minute track takes about 26 s on an M5 Pro, 2.5 times as fast as its CPU |
@@ -85,8 +85,8 @@ that was listed after it except video.
 | --- | --- |
 | History and smart folders (#11) | The biggest gap left in the VirtualDJ comparison below. `tracks.last_played_at` exists but nothing writes it |
 | Hands-on checks of recent work | Stem pads and stem FX with a real separation model, MIDI learn on a real controller, the new effects and key tools heard in a set, auto gain across a real collection, the aux input with a real source. All are tested by measurement; none has been used in anger |
-| The controllers from Mixxx, on the hardware (#4) | None of the seven has been touched by anyone yet. Device name hints, tempo direction, platter feel and the lights all need someone with the controller |
-| More controllers (#4) | Next are the popular ones that live almost entirely in Mixxx's JavaScript and need translating by hand: Numark Mixtrack Platinum FX, Party Mix and DJ2GO2 Touch, Hercules Inpulse 500, Roland DJ-505, Denon MC7000, Pioneer DDJ-SB3. HID and bulk USB controllers, such as Traktor's S2 and S4, need a layer OpenDJ does not have |
+| The controllers from Mixxx, on the hardware (#4) | None of the ten has been touched by anyone yet. Device name hints, tempo direction, platter feel and the lights all need someone with the controller |
+| More controllers (#4) | The Numark Mixtrack Platinum FX, Pioneer DDJ-SB3 and Hercules Inpulse 500 are translated from their scripts. Next of the ones that live almost entirely in Mixxx's JavaScript: Numark Party Mix and DJ2GO2 Touch, Roland DJ-505, Denon MC7000. HID and bulk USB controllers, such as Traktor's S2 and S4, need a layer OpenDJ does not have |
 | Arch | `scripts/build.sh` knows the Arch packages but has never been run there |
 | macOS hardware coverage | Apple Silicon builds, tests and opens with CoreAudio. The DJ-202 works in its Generic USB mode, MIDI and audio both. Intel hardware still needs checking; see Platforms below |
 | Video (#8) | Designed in "Video and karaoke" below. Next is `PictureOutput`, which puts karaoke in the broadcast too, then measuring the MJPEG conversion before any video is played |
@@ -112,7 +112,7 @@ Some of it is partly there already: pitch bend through the jog wheel's nudge.
 | Key tools (#16) | Key shift in semitones, key match between decks, Camelot display, harmonic hints in the browser | Done: all four. Hints are colours on the Key column rather than a filter. Measured by counting the pitch that comes out on test tones; not yet heard on music |
 | Auto gain (#17) | Tracks levelled by measured loudness | Done. Readings agree with ffmpeg's `ebur128` to within 0.05 LU on three test tracks, not yet tried across a real collection |
 | Vocal-aware automix (#37) | Transitions that keep two vocals from overlapping | Vocals are kept apart, levels matched, and sections read from energy and vocals; not yet heard through a whole set. Sections come from energy, not from recognising repeated material, so a verse and a chorus of the same fullness look alike without stems |
-| MIDI learn and more controllers (#19, #4) | Hundreds of controllers mapped out of the box, and a mapper that learns a control from the hardware | Learn is done, from the Controller panel, tested with messages fed in at the point a device delivers them and not yet on a controller. Eight mappings ship: the DJ-202, written by hand, and seven translated from Mixxx, not yet tried on their hardware |
+| MIDI learn and more controllers (#19, #4) | Hundreds of controllers mapped out of the box, and a mapper that learns a control from the hardware | Learn is done, from the Controller panel, tested with messages fed in at the point a device delivers them and not yet on a controller. Eleven mappings ship: the DJ-202, written by hand, and ten translated from Mixxx, not yet tried on their hardware |
 
 ### Expected by regular users
 
@@ -921,12 +921,22 @@ audio device in JUCE's own `audio-device.xml` next to it.
 | Hercules DJControl Starlight | 🚧 | 248 | A request for the knob positions | From Mixxx's mapping, not tried on the hardware. Mixxx binds no browse or load, so neither does this |
 | Denon MC4000 | 🚧 | 605 | A sysex asking where the knobs are | From Mixxx's mapping, not tried on the hardware |
 | Reloop Mixage | 🚧 | 620 | Nothing | From Mixxx's mapping, not tried on the hardware. Touching the platter scratches, where Mixxx waits for the disc button |
+| Numark Mixtrack Platinum FX | 🚧 | 1024 | Sysex out of its demo, then notes for decks A and B | From Mixxx's script, translated by hand, not tried on the hardware. The pads send the same notes in every mode, so they are hot cues. Decks C and D have their own channels; the deck buttons are left out, as the controller also sends a press for the deck it leaves |
+| Pioneer DDJ-SB3 | 🚧 | 720 | A sysex, and a request for the knob positions | From Mixxx's script, translated by hand, not tried on the hardware. Tempo not inverted, unlike the DDJ-400: the script fixes a higher value as faster. Four decks on their own channels |
+| Hercules DJControl Inpulse 500 | 🚧 | 720 | A request for the knob positions | From Mixxx's script, translated by hand, not tried on the hardware. Decks A and B only: C and D arrive on A and B's channels, switched by Mixxx's script |
 
 A Mixxx mapping is XML that binds messages to Mixxx's controls, and JavaScript for what a binding
 cannot do. `scripts/import-mixxx-mapping.py` translates the XML mechanically. For the JavaScript it has
 a table per model saying what each function amounts to here, written by reading that script. It reads
 one pinned Mixxx commit, so the output can be reproduced, and generated files should be changed by
-changing the script. Whatever has no equivalent is named in the mapping's own description.
+changing the script. Whatever has no equivalent is named in the mapping's own description, and a
+control that is mapped but leaves part of itself out, usually what it does with shift, is named as
+"part of" it.
+
+Mappings written with Mixxx's components library send nearly every control through one function,
+`input`, so for those the table holds a function that reads which component it is from the rest of
+the key: `deck[0].playButton.input` is a play button. The Mixtrack Platinum FX, DDJ-SB3 and Inpulse
+500 are written that way.
 
 | Decision | Why |
 | --- | --- |
@@ -934,6 +944,7 @@ changing the script. Whatever has no equivalent is named in the mapping's own de
 | A device nothing recognises gets no mapping | With one mapping, falling back to it was harmless. With eight, an unknown controller would have been sent some other model's handshake |
 | Hints name the model exactly | They are substrings and the first match wins. A test keeps any one from catching another's device |
 | Mixxx's three-effect racks reach the first effect only | OpenDJ has one effect in each of two master units, so that is what lines up |
+| Pad modes are reached only where the pads say which | A controller whose pads send the same notes in every mode keeps the mode in Mixxx's script; here those pads are hot cues. Only the DJ-202 reports its mode, which `pad.mode` reads |
 | A shifted platter message stays mapped | If Shift goes down while a hand is on the platter, the release arrives on the shifted note. Unmapped, the deck would stay in a scratch |
 | `reloop_toggle` is `loop.toggle`, not `loop.reloop` | The button has to be able to end a loop, and `loop.reloop` only starts one |
 

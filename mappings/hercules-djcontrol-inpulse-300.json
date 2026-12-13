@@ -1,7 +1,7 @@
 {
   "name": "Hercules DJControl Inpulse 300",
   "author": "The OpenDJ contributors, from the Mixxx mapping by DJ Phatso for Hercules Technical Support",
-  "description": "Translated from the Mixxx mapping by DJ Phatso for Hercules Technical Support (https://github.com/mixxxdj/mixxx/tree/64c1cbec91a86bf72fdbaedd5cf750275b29a729/res/controllers), which is GPLv2 or later and so compatible with this project, by scripts/import-mixxx-mapping.py. Not yet tried on the hardware. Touching the platter always scratches: OpenDJ has no separate vinyl mode, so the button that switches one is left alone. Mixxx controls with nothing to reach in OpenDJ, and so not mapped: beatlooproll_0.125_activate, beats_translate_curpos, changeMode, enabled, group_[Channel1]_enable, group_[Channel2]_enable, input, meta, MoveFocus, MoveHorizontal, next_effect, play_stutter, show_maximized_library, start_play, sync_leader, toneplay, vinylButton.",
+  "description": "Translated from the Mixxx mapping by DJ Phatso for Hercules Technical Support (https://github.com/mixxxdj/mixxx/tree/64c1cbec91a86bf72fdbaedd5cf750275b29a729/res/controllers), which is GPLv2 or later and so compatible with this project, by scripts/import-mixxx-mapping.py. Not yet tried on the hardware. Touching the platter always scratches: OpenDJ has no separate vinyl mode, so the button that switches one is left alone. Mixxx controls with nothing to reach in OpenDJ, and so not mapped: beatlooproll_0.125_activate, beats_translate_curpos, changeMode, enabled, group_[Channel1]_enable, group_[Channel2]_enable, meta, MoveFocus, MoveHorizontal, next_effect, play_stutter, show_maximized_library, slicerPad, start_play, sync_leader, toneplay, vinylButton.",
   "deviceNameHints": [
     "DJControl Inpulse 300"
   ],

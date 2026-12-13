@@ -715,8 +715,8 @@ TEST_CASE ("the shipped DJ-202 mapping reaches the FX section", "[midi][mapping]
 
 TEST_CASE ("every shipped mapping loads without warnings", "[midi][mapping][shipped]")
 {
-    // At least the DJ-202 and the seven taken from Mixxx.
-    REQUIRE (shippedMappings().size() >= 8);
+    // At least the DJ-202 and the ten taken from Mixxx.
+    REQUIRE (shippedMappings().size() >= 11);
 }
 
 TEST_CASE ("no shipped mapping gives one message two meanings", "[midi][mapping][shipped]")
@@ -818,6 +818,15 @@ TEST_CASE ("the mappings taken from Mixxx reach the essentials of each controlle
         { "reloop-mixage.json", 620, { 0x90, 0x0C }, { 0x90, 0x1A }, { 0x90, 0x24 }, { 0x90, 0x25 },
           { 0xB0, 0x24 }, { 0xB0, 0x25 }, { 0xE0, 0x00 }, { 0xE1, 0x00 },
           ValueMode::relativeOffset, ValueMode::pitchBend14, false, 0 },
+        { "numark-mixtrack-platinum-fx.json", 1024, { 0x90, 0x00 }, { 0x91, 0x00 }, { 0x90, 0x06 }, { 0x91, 0x06 },
+          { 0xB0, 0x06 }, { 0xB1, 0x06 }, { 0xB0, 0x09 }, { 0xB1, 0x09 },
+          ValueMode::relativeTwosComplement, ValueMode::absolute14Bit, true, 5 },
+        { "pioneer-ddj-sb3.json", 720, { 0x90, 0x0B }, { 0x91, 0x0B }, { 0x90, 0x36 }, { 0x91, 0x36 },
+          { 0xB0, 0x22 }, { 0xB1, 0x22 }, { 0xB0, 0x00 }, { 0xB1, 0x00 },
+          ValueMode::relativeOffset, ValueMode::absolute14Bit, false, 2 },
+        { "hercules-djcontrol-inpulse-500.json", 720, { 0x91, 0x07 }, { 0x92, 0x07 }, { 0x91, 0x08 }, { 0x92, 0x08 },
+          { 0xB1, 0x0A }, { 0xB2, 0x0A }, { 0xB1, 0x08 }, { 0xB2, 0x08 },
+          ValueMode::relativeTwosComplement, ValueMode::absolute14Bit, false, 1 },
     };
 
     for (const auto& model : models)
@@ -910,4 +919,30 @@ TEST_CASE ("the Mixage's lights come from its script's table", "[midi][mapping][
 
     REQUIRE (requireControl (mapping, { 0x90, 0x1A }, Action::deckPlayToggle, 1).feedbackNumber == 0x1A);
     REQUIRE (requireControl (mapping, { 0x90, 0x0E }, Action::channelCueToggle, 0).feedbackNumber == 0x0E);
+}
+
+TEST_CASE ("the mappings translated from components scripts reach what the script did", "[midi][mapping][imported]")
+{
+    using opendj::Action;
+
+    // The Mixtrack sends decks C and D on channels of their own, and its pads
+    // are hot cues, shift clearing one.
+    const auto mixtrack = shippedMapping ("numark-mixtrack-platinum-fx.json");
+    requireControl (mixtrack, { 0x92, 0x00 }, Action::deckPlayToggle, 2);
+    requireControl (mixtrack, { 0x93, 0x00 }, Action::deckPlayToggle, 3);
+    requireControl (mixtrack, { 0x94, 0x14 }, Action::hotCue, 0);
+    REQUIRE (requireControl (mixtrack, { 0x94, 0x1C }, Action::hotCueClear, 0).slot == 0);
+
+    // The SB3 sends its tempo fader again on another pair while shift is held,
+    // and each pair keeps its own fine half.
+    const auto sb3 = shippedMapping ("pioneer-ddj-sb3.json");
+    REQUIRE (requireControl (sb3, { 0xB0, 0x00 }, Action::deckTempo, 0).fineNumber == 0x20);
+    REQUIRE (requireControl (sb3, { 0xB0, 0x05 }, Action::deckTempo, 0).fineNumber == 0x25);
+
+    // The Inpulse 500's pads are on channels of their own, deck B's beat jump
+    // pads included, which the Mixxx file files under deck A.
+    const auto inpulse = shippedMapping ("hercules-djcontrol-inpulse-500.json");
+    requireControl (inpulse, { 0x96, 0x00 }, Action::hotCue, 0);
+    requireControl (inpulse, { 0x97, 0x00 }, Action::hotCue, 1);
+    REQUIRE (requireControl (inpulse, { 0x97, 0x71 }, Action::beatJumpForward, 1).slot == 2);
 }

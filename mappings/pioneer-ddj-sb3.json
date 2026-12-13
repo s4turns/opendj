@@ -1,0 +1,2514 @@
+{
+  "name": "Pioneer DDJ-SB3",
+  "author": "The OpenDJ contributors, from the Mixxx mapping by Dancephy.com",
+  "description": "Translated from the Mixxx mapping by Dancephy.com (https://github.com/mixxxdj/mixxx/tree/64c1cbec91a86bf72fdbaedd5cf750275b29a729/res/controllers), which is GPLv2 or later and so compatible with this project, by scripts/import-mixxx-mapping.py. Not yet tried on the hardware. The opening messages greet the controller and ask it to report where its knobs and faders are. Touching a platter always scratches: OpenDJ has no separate vinyl mode, so the VINYL button is left alone, and with SHIFT held the platter and its edge turn at the usual rate rather than searching. The tempo faders are not inverted, unlike the DDJ-400's, because Mixxx's script fixes their direction so that a higher value is faster. Decks 3 and 4 are decks C and D, and the deck buttons bring a deck on screen. SHIFT with PLAY plays backwards while held and then carries on from where the track would have been. The auto loop button makes a loop of four beats. In beat jump mode pads 3 and 4 jump back and forward by a length that pads 1 and 2 halve and double, four beats to begin with. The left sampler pads play sampler slots 1 to 4 and the right ones 5 to 8, and SHIFT stops one. The roll pads of 1/16 and 1/8 of a beat are not mapped, since OpenDJ's shortest roll is a quarter of a beat, and nor are the slicer pads, since the controller does not say when the slicer is on. Each FX knob sets the wet level of OpenDJ's master effect unit of the same number, with SHIFT its amount, and only the first of its three buttons does anything: it turns that unit on and off. The pad mode buttons need no mapping, since the pads send different notes in each mode. Mixxx controls with nothing to reach in OpenDJ, and so not mapped: autodjSkipNext, autodjToggle, back, beatJumpMode, part of beatloopRollButtons, part of cueButton, part of effectUnit button, eject, fwd, fxFadeMode, hotcueMode, LoadSelectedTrack, masterCueButton, padScratchMode, reverse, rollMode, rotarySelectorClick, rotarySelectorShiftedClick, samplerMode, shiftedRotarySelector, shiftKeyLockButton, show, show_samplers, slicerButtons, slicerMode, start, transMode, vinylButton.",
+  "deviceNameHints": [
+    "DDJ-SB3"
+  ],
+  "jogTicksPerRevolution": 720,
+  "initMessages": [
+    "F0 00 20 7F 03 01 F7",
+    "9B 09 7F"
+  ],
+  "controls": [
+    {
+      "name": "Deck A play",
+      "status": "0x90",
+      "number": "0x0B",
+      "action": "deck.play_toggle",
+      "deck": 0,
+      "feedbackNumber": "0x0B"
+    },
+    {
+      "name": "Deck B play",
+      "status": "0x91",
+      "number": "0x0B",
+      "action": "deck.play_toggle",
+      "deck": 1,
+      "feedbackNumber": "0x0B"
+    },
+    {
+      "name": "Deck C play",
+      "status": "0x92",
+      "number": "0x0B",
+      "action": "deck.play_toggle",
+      "deck": 2,
+      "feedbackNumber": "0x0B"
+    },
+    {
+      "name": "Deck D play",
+      "status": "0x93",
+      "number": "0x0B",
+      "action": "deck.play_toggle",
+      "deck": 3,
+      "feedbackNumber": "0x0B"
+    },
+    {
+      "name": "Deck A reverse",
+      "status": "0x90",
+      "number": "0x47",
+      "action": "deck.censor",
+      "deck": 0
+    },
+    {
+      "name": "Deck B reverse",
+      "status": "0x91",
+      "number": "0x47",
+      "action": "deck.censor",
+      "deck": 1
+    },
+    {
+      "name": "Deck C reverse",
+      "status": "0x92",
+      "number": "0x47",
+      "action": "deck.censor",
+      "deck": 2
+    },
+    {
+      "name": "Deck D reverse",
+      "status": "0x93",
+      "number": "0x47",
+      "action": "deck.censor",
+      "deck": 3
+    },
+    {
+      "name": "Deck A cue",
+      "status": "0x90",
+      "number": "0x0C",
+      "action": "deck.cue",
+      "deck": 0,
+      "feedbackNumber": "0x0C"
+    },
+    {
+      "name": "Deck B cue",
+      "status": "0x91",
+      "number": "0x0C",
+      "action": "deck.cue",
+      "deck": 1,
+      "feedbackNumber": "0x0C"
+    },
+    {
+      "name": "Deck C cue",
+      "status": "0x92",
+      "number": "0x0C",
+      "action": "deck.cue",
+      "deck": 2,
+      "feedbackNumber": "0x0C"
+    },
+    {
+      "name": "Deck D cue",
+      "status": "0x93",
+      "number": "0x0C",
+      "action": "deck.cue",
+      "deck": 3,
+      "feedbackNumber": "0x0C"
+    },
+    {
+      "name": "Deck A sync",
+      "status": "0x90",
+      "number": "0x58",
+      "action": "deck.sync",
+      "deck": 0,
+      "feedbackNumber": "0x58"
+    },
+    {
+      "name": "Deck B sync",
+      "status": "0x91",
+      "number": "0x58",
+      "action": "deck.sync",
+      "deck": 1,
+      "feedbackNumber": "0x58"
+    },
+    {
+      "name": "Deck C sync",
+      "status": "0x92",
+      "number": "0x58",
+      "action": "deck.sync",
+      "deck": 2,
+      "feedbackNumber": "0x58"
+    },
+    {
+      "name": "Deck D sync",
+      "status": "0x93",
+      "number": "0x58",
+      "action": "deck.sync",
+      "deck": 3,
+      "feedbackNumber": "0x58"
+    },
+    {
+      "name": "Deck A quantize",
+      "status": "0x90",
+      "number": "0x5C",
+      "action": "deck.quantize_toggle",
+      "deck": 0
+    },
+    {
+      "name": "Deck B quantize",
+      "status": "0x91",
+      "number": "0x5C",
+      "action": "deck.quantize_toggle",
+      "deck": 1
+    },
+    {
+      "name": "Deck C quantize",
+      "status": "0x92",
+      "number": "0x5C",
+      "action": "deck.quantize_toggle",
+      "deck": 2
+    },
+    {
+      "name": "Deck D quantize",
+      "status": "0x93",
+      "number": "0x5C",
+      "action": "deck.quantize_toggle",
+      "deck": 3
+    },
+    {
+      "name": "Deck A platter",
+      "status": "0xB0",
+      "number": "0x22",
+      "action": "jog.turn",
+      "deck": 0,
+      "mode": "relative_offset"
+    },
+    {
+      "name": "Deck B platter",
+      "status": "0xB1",
+      "number": "0x22",
+      "action": "jog.turn",
+      "deck": 1,
+      "mode": "relative_offset"
+    },
+    {
+      "name": "Deck C platter",
+      "status": "0xB2",
+      "number": "0x22",
+      "action": "jog.turn",
+      "deck": 2,
+      "mode": "relative_offset"
+    },
+    {
+      "name": "Deck D platter",
+      "status": "0xB3",
+      "number": "0x22",
+      "action": "jog.turn",
+      "deck": 3,
+      "mode": "relative_offset"
+    },
+    {
+      "name": "Deck A platter",
+      "status": "0xB0",
+      "number": "0x23",
+      "action": "jog.turn",
+      "deck": 0,
+      "mode": "relative_offset"
+    },
+    {
+      "name": "Deck B platter",
+      "status": "0xB1",
+      "number": "0x23",
+      "action": "jog.turn",
+      "deck": 1,
+      "mode": "relative_offset"
+    },
+    {
+      "name": "Deck C platter",
+      "status": "0xB2",
+      "number": "0x23",
+      "action": "jog.turn",
+      "deck": 2,
+      "mode": "relative_offset"
+    },
+    {
+      "name": "Deck D platter",
+      "status": "0xB3",
+      "number": "0x23",
+      "action": "jog.turn",
+      "deck": 3,
+      "mode": "relative_offset"
+    },
+    {
+      "name": "Deck A platter (shift)",
+      "status": "0xB0",
+      "number": "0x1F",
+      "action": "jog.turn",
+      "deck": 0,
+      "mode": "relative_offset"
+    },
+    {
+      "name": "Deck B platter (shift)",
+      "status": "0xB1",
+      "number": "0x1F",
+      "action": "jog.turn",
+      "deck": 1,
+      "mode": "relative_offset"
+    },
+    {
+      "name": "Deck C platter (shift)",
+      "status": "0xB2",
+      "number": "0x1F",
+      "action": "jog.turn",
+      "deck": 2,
+      "mode": "relative_offset"
+    },
+    {
+      "name": "Deck D platter (shift)",
+      "status": "0xB3",
+      "number": "0x1F",
+      "action": "jog.turn",
+      "deck": 3,
+      "mode": "relative_offset"
+    },
+    {
+      "name": "Deck A platter touch",
+      "status": "0x90",
+      "number": "0x36",
+      "action": "jog.touch",
+      "deck": 0
+    },
+    {
+      "name": "Deck B platter touch",
+      "status": "0x91",
+      "number": "0x36",
+      "action": "jog.touch",
+      "deck": 1
+    },
+    {
+      "name": "Deck C platter touch",
+      "status": "0x92",
+      "number": "0x36",
+      "action": "jog.touch",
+      "deck": 2
+    },
+    {
+      "name": "Deck D platter touch",
+      "status": "0x93",
+      "number": "0x36",
+      "action": "jog.touch",
+      "deck": 3
+    },
+    {
+      "name": "Deck A platter touch",
+      "status": "0x90",
+      "number": "0x35",
+      "action": "jog.touch",
+      "deck": 0
+    },
+    {
+      "name": "Deck B platter touch",
+      "status": "0x91",
+      "number": "0x35",
+      "action": "jog.touch",
+      "deck": 1
+    },
+    {
+      "name": "Deck C platter touch",
+      "status": "0x92",
+      "number": "0x35",
+      "action": "jog.touch",
+      "deck": 2
+    },
+    {
+      "name": "Deck D platter touch",
+      "status": "0x93",
+      "number": "0x35",
+      "action": "jog.touch",
+      "deck": 3
+    },
+    {
+      "name": "Deck A platter touch",
+      "status": "0x90",
+      "number": "0x67",
+      "action": "jog.touch",
+      "deck": 0
+    },
+    {
+      "name": "Deck B platter touch",
+      "status": "0x91",
+      "number": "0x67",
+      "action": "jog.touch",
+      "deck": 1
+    },
+    {
+      "name": "Deck C platter touch",
+      "status": "0x92",
+      "number": "0x67",
+      "action": "jog.touch",
+      "deck": 2
+    },
+    {
+      "name": "Deck D platter touch",
+      "status": "0x93",
+      "number": "0x67",
+      "action": "jog.touch",
+      "deck": 3
+    },
+    {
+      "name": "Deck A jog ring",
+      "status": "0xB0",
+      "number": "0x21",
+      "action": "jog.turn",
+      "deck": 0,
+      "mode": "relative_offset"
+    },
+    {
+      "name": "Deck B jog ring",
+      "status": "0xB1",
+      "number": "0x21",
+      "action": "jog.turn",
+      "deck": 1,
+      "mode": "relative_offset"
+    },
+    {
+      "name": "Deck C jog ring",
+      "status": "0xB2",
+      "number": "0x21",
+      "action": "jog.turn",
+      "deck": 2,
+      "mode": "relative_offset"
+    },
+    {
+      "name": "Deck D jog ring",
+      "status": "0xB3",
+      "number": "0x21",
+      "action": "jog.turn",
+      "deck": 3,
+      "mode": "relative_offset"
+    },
+    {
+      "name": "Deck A jog ring (shift)",
+      "status": "0xB0",
+      "number": "0x26",
+      "action": "jog.turn",
+      "deck": 0,
+      "mode": "relative_offset"
+    },
+    {
+      "name": "Deck B jog ring (shift)",
+      "status": "0xB1",
+      "number": "0x26",
+      "action": "jog.turn",
+      "deck": 1,
+      "mode": "relative_offset"
+    },
+    {
+      "name": "Deck C jog ring (shift)",
+      "status": "0xB2",
+      "number": "0x26",
+      "action": "jog.turn",
+      "deck": 2,
+      "mode": "relative_offset"
+    },
+    {
+      "name": "Deck D jog ring (shift)",
+      "status": "0xB3",
+      "number": "0x26",
+      "action": "jog.turn",
+      "deck": 3,
+      "mode": "relative_offset"
+    },
+    {
+      "name": "Deck A tempo fader",
+      "status": "0xB0",
+      "number": "0x00",
+      "fineNumber": "0x20",
+      "action": "deck.tempo",
+      "deck": 0,
+      "mode": "absolute14"
+    },
+    {
+      "name": "Deck B tempo fader",
+      "status": "0xB1",
+      "number": "0x00",
+      "fineNumber": "0x20",
+      "action": "deck.tempo",
+      "deck": 1,
+      "mode": "absolute14"
+    },
+    {
+      "name": "Deck C tempo fader",
+      "status": "0xB2",
+      "number": "0x00",
+      "fineNumber": "0x20",
+      "action": "deck.tempo",
+      "deck": 2,
+      "mode": "absolute14"
+    },
+    {
+      "name": "Deck D tempo fader",
+      "status": "0xB3",
+      "number": "0x00",
+      "fineNumber": "0x20",
+      "action": "deck.tempo",
+      "deck": 3,
+      "mode": "absolute14"
+    },
+    {
+      "name": "Deck A tempo fader (shift)",
+      "status": "0xB0",
+      "number": "0x05",
+      "fineNumber": "0x25",
+      "action": "deck.tempo",
+      "deck": 0,
+      "mode": "absolute14"
+    },
+    {
+      "name": "Deck B tempo fader (shift)",
+      "status": "0xB1",
+      "number": "0x05",
+      "fineNumber": "0x25",
+      "action": "deck.tempo",
+      "deck": 1,
+      "mode": "absolute14"
+    },
+    {
+      "name": "Deck C tempo fader (shift)",
+      "status": "0xB2",
+      "number": "0x05",
+      "fineNumber": "0x25",
+      "action": "deck.tempo",
+      "deck": 2,
+      "mode": "absolute14"
+    },
+    {
+      "name": "Deck D tempo fader (shift)",
+      "status": "0xB3",
+      "number": "0x05",
+      "fineNumber": "0x25",
+      "action": "deck.tempo",
+      "deck": 3,
+      "mode": "absolute14"
+    },
+    {
+      "name": "Deck A slip",
+      "status": "0x90",
+      "number": "0x40",
+      "action": "deck.slip_toggle",
+      "deck": 0
+    },
+    {
+      "name": "Deck B slip",
+      "status": "0x91",
+      "number": "0x40",
+      "action": "deck.slip_toggle",
+      "deck": 1
+    },
+    {
+      "name": "Deck C slip",
+      "status": "0x92",
+      "number": "0x40",
+      "action": "deck.slip_toggle",
+      "deck": 2
+    },
+    {
+      "name": "Deck D slip",
+      "status": "0x93",
+      "number": "0x40",
+      "action": "deck.slip_toggle",
+      "deck": 3
+    },
+    {
+      "name": "Deck A key lock",
+      "status": "0x90",
+      "number": "0x1A",
+      "action": "deck.keylock_toggle",
+      "deck": 0,
+      "feedbackNumber": "0x1A"
+    },
+    {
+      "name": "Deck B key lock",
+      "status": "0x91",
+      "number": "0x1A",
+      "action": "deck.keylock_toggle",
+      "deck": 1,
+      "feedbackNumber": "0x1A"
+    },
+    {
+      "name": "Deck C key lock",
+      "status": "0x92",
+      "number": "0x1A",
+      "action": "deck.keylock_toggle",
+      "deck": 2,
+      "feedbackNumber": "0x1A"
+    },
+    {
+      "name": "Deck D key lock",
+      "status": "0x93",
+      "number": "0x1A",
+      "action": "deck.keylock_toggle",
+      "deck": 3,
+      "feedbackNumber": "0x1A"
+    },
+    {
+      "name": "Shift",
+      "status": "0x90",
+      "number": "0x3F",
+      "action": "modifier.shift"
+    },
+    {
+      "name": "Shift",
+      "status": "0x91",
+      "number": "0x3F",
+      "action": "modifier.shift"
+    },
+    {
+      "name": "Shift",
+      "status": "0x92",
+      "number": "0x3F",
+      "action": "modifier.shift"
+    },
+    {
+      "name": "Shift",
+      "status": "0x93",
+      "number": "0x3F",
+      "action": "modifier.shift"
+    },
+    {
+      "name": "Deck A show",
+      "status": "0x90",
+      "number": "0x72",
+      "action": "deck.select",
+      "deck": 0
+    },
+    {
+      "name": "Deck C show",
+      "status": "0x92",
+      "number": "0x72",
+      "action": "deck.select",
+      "deck": 2
+    },
+    {
+      "name": "Deck B show",
+      "status": "0x91",
+      "number": "0x72",
+      "action": "deck.select",
+      "deck": 1
+    },
+    {
+      "name": "Deck D show",
+      "status": "0x93",
+      "number": "0x72",
+      "action": "deck.select",
+      "deck": 3
+    },
+    {
+      "name": "Deck A fader",
+      "status": "0xB0",
+      "number": "0x13",
+      "fineNumber": "0x33",
+      "action": "mixer.fader",
+      "deck": 0,
+      "mode": "absolute14"
+    },
+    {
+      "name": "Deck B fader",
+      "status": "0xB1",
+      "number": "0x13",
+      "fineNumber": "0x33",
+      "action": "mixer.fader",
+      "deck": 1,
+      "mode": "absolute14"
+    },
+    {
+      "name": "Deck C fader",
+      "status": "0xB2",
+      "number": "0x13",
+      "fineNumber": "0x33",
+      "action": "mixer.fader",
+      "deck": 2,
+      "mode": "absolute14"
+    },
+    {
+      "name": "Deck D fader",
+      "status": "0xB3",
+      "number": "0x13",
+      "fineNumber": "0x33",
+      "action": "mixer.fader",
+      "deck": 3,
+      "mode": "absolute14"
+    },
+    {
+      "name": "Deck A trim",
+      "status": "0xB0",
+      "number": "0x04",
+      "fineNumber": "0x24",
+      "action": "deck.trim",
+      "deck": 0,
+      "mode": "absolute14"
+    },
+    {
+      "name": "Deck B trim",
+      "status": "0xB1",
+      "number": "0x04",
+      "fineNumber": "0x24",
+      "action": "deck.trim",
+      "deck": 1,
+      "mode": "absolute14"
+    },
+    {
+      "name": "Deck C trim",
+      "status": "0xB2",
+      "number": "0x04",
+      "fineNumber": "0x24",
+      "action": "deck.trim",
+      "deck": 2,
+      "mode": "absolute14"
+    },
+    {
+      "name": "Deck D trim",
+      "status": "0xB3",
+      "number": "0x04",
+      "fineNumber": "0x24",
+      "action": "deck.trim",
+      "deck": 3,
+      "mode": "absolute14"
+    },
+    {
+      "name": "Deck A filter",
+      "status": "0xB6",
+      "number": "0x17",
+      "fineNumber": "0x37",
+      "action": "mixer.filter",
+      "deck": 0,
+      "mode": "absolute14"
+    },
+    {
+      "name": "Deck B filter",
+      "status": "0xB6",
+      "number": "0x18",
+      "fineNumber": "0x38",
+      "action": "mixer.filter",
+      "deck": 1,
+      "mode": "absolute14"
+    },
+    {
+      "name": "Deck C filter",
+      "status": "0xB6",
+      "number": "0x19",
+      "fineNumber": "0x39",
+      "action": "mixer.filter",
+      "deck": 2,
+      "mode": "absolute14"
+    },
+    {
+      "name": "Deck D filter",
+      "status": "0xB6",
+      "number": "0x1A",
+      "fineNumber": "0x3A",
+      "action": "mixer.filter",
+      "deck": 3,
+      "mode": "absolute14"
+    },
+    {
+      "name": "Master level",
+      "status": "0xB6",
+      "number": "0x08",
+      "fineNumber": "0x28",
+      "action": "mixer.master",
+      "mode": "absolute14"
+    },
+    {
+      "name": "Headphone level",
+      "status": "0xB6",
+      "number": "0x0D",
+      "fineNumber": "0x2D",
+      "action": "mixer.phones",
+      "mode": "absolute14"
+    },
+    {
+      "name": "Browse",
+      "status": "0xB6",
+      "number": "0x40",
+      "action": "browse.scroll",
+      "mode": "relative_twos"
+    },
+    {
+      "name": "Deck A load",
+      "status": "0x96",
+      "number": "0x46",
+      "action": "deck.load",
+      "deck": 0
+    },
+    {
+      "name": "Deck C load",
+      "status": "0x96",
+      "number": "0x48",
+      "action": "deck.load",
+      "deck": 2
+    },
+    {
+      "name": "Deck B load",
+      "status": "0x96",
+      "number": "0x47",
+      "action": "deck.load",
+      "deck": 1
+    },
+    {
+      "name": "Deck D load",
+      "status": "0x96",
+      "number": "0x49",
+      "action": "deck.load",
+      "deck": 3
+    },
+    {
+      "name": "FX 1 on/off",
+      "status": "0x94",
+      "number": "0x47",
+      "action": "master_fx.toggle",
+      "deck": 0
+    },
+    {
+      "name": "FX 1 wet",
+      "status": "0xB4",
+      "number": "0x06",
+      "fineNumber": "0x26",
+      "action": "master_fx.wet",
+      "deck": 0,
+      "mode": "absolute14"
+    },
+    {
+      "name": "FX 1 amount",
+      "status": "0xB4",
+      "number": "0x12",
+      "fineNumber": "0x32",
+      "action": "master_fx.param",
+      "deck": 0,
+      "slot": 0,
+      "mode": "absolute14"
+    },
+    {
+      "name": "FX 2 on/off",
+      "status": "0x95",
+      "number": "0x47",
+      "action": "master_fx.toggle",
+      "deck": 1
+    },
+    {
+      "name": "FX 2 wet",
+      "status": "0xB5",
+      "number": "0x06",
+      "fineNumber": "0x26",
+      "action": "master_fx.wet",
+      "deck": 1,
+      "mode": "absolute14"
+    },
+    {
+      "name": "FX 2 amount",
+      "status": "0xB5",
+      "number": "0x12",
+      "fineNumber": "0x32",
+      "action": "master_fx.param",
+      "deck": 1,
+      "slot": 0,
+      "mode": "absolute14"
+    },
+    {
+      "name": "Deck A EQ high",
+      "status": "0xB0",
+      "number": "0x07",
+      "fineNumber": "0x27",
+      "action": "mixer.eq",
+      "deck": 0,
+      "slot": 2,
+      "mode": "absolute14"
+    },
+    {
+      "name": "Deck B EQ high",
+      "status": "0xB1",
+      "number": "0x07",
+      "fineNumber": "0x27",
+      "action": "mixer.eq",
+      "deck": 1,
+      "slot": 2,
+      "mode": "absolute14"
+    },
+    {
+      "name": "Deck C EQ high",
+      "status": "0xB2",
+      "number": "0x07",
+      "fineNumber": "0x27",
+      "action": "mixer.eq",
+      "deck": 2,
+      "slot": 2,
+      "mode": "absolute14"
+    },
+    {
+      "name": "Deck D EQ high",
+      "status": "0xB3",
+      "number": "0x07",
+      "fineNumber": "0x27",
+      "action": "mixer.eq",
+      "deck": 3,
+      "slot": 2,
+      "mode": "absolute14"
+    },
+    {
+      "name": "Deck A EQ mid",
+      "status": "0xB0",
+      "number": "0x0B",
+      "fineNumber": "0x2B",
+      "action": "mixer.eq",
+      "deck": 0,
+      "slot": 1,
+      "mode": "absolute14"
+    },
+    {
+      "name": "Deck B EQ mid",
+      "status": "0xB1",
+      "number": "0x0B",
+      "fineNumber": "0x2B",
+      "action": "mixer.eq",
+      "deck": 1,
+      "slot": 1,
+      "mode": "absolute14"
+    },
+    {
+      "name": "Deck C EQ mid",
+      "status": "0xB2",
+      "number": "0x0B",
+      "fineNumber": "0x2B",
+      "action": "mixer.eq",
+      "deck": 2,
+      "slot": 1,
+      "mode": "absolute14"
+    },
+    {
+      "name": "Deck D EQ mid",
+      "status": "0xB3",
+      "number": "0x0B",
+      "fineNumber": "0x2B",
+      "action": "mixer.eq",
+      "deck": 3,
+      "slot": 1,
+      "mode": "absolute14"
+    },
+    {
+      "name": "Deck A EQ low",
+      "status": "0xB0",
+      "number": "0x0F",
+      "fineNumber": "0x2F",
+      "action": "mixer.eq",
+      "deck": 0,
+      "slot": 0,
+      "mode": "absolute14"
+    },
+    {
+      "name": "Deck B EQ low",
+      "status": "0xB1",
+      "number": "0x0F",
+      "fineNumber": "0x2F",
+      "action": "mixer.eq",
+      "deck": 1,
+      "slot": 0,
+      "mode": "absolute14"
+    },
+    {
+      "name": "Deck C EQ low",
+      "status": "0xB2",
+      "number": "0x0F",
+      "fineNumber": "0x2F",
+      "action": "mixer.eq",
+      "deck": 2,
+      "slot": 0,
+      "mode": "absolute14"
+    },
+    {
+      "name": "Deck D EQ low",
+      "status": "0xB3",
+      "number": "0x0F",
+      "fineNumber": "0x2F",
+      "action": "mixer.eq",
+      "deck": 3,
+      "slot": 0,
+      "mode": "absolute14"
+    },
+    {
+      "name": "Deck A headphone cue",
+      "status": "0x90",
+      "number": "0x54",
+      "action": "mixer.cue_toggle",
+      "deck": 0,
+      "feedbackNumber": "0x54"
+    },
+    {
+      "name": "Deck B headphone cue",
+      "status": "0x91",
+      "number": "0x54",
+      "action": "mixer.cue_toggle",
+      "deck": 1,
+      "feedbackNumber": "0x54"
+    },
+    {
+      "name": "Deck C headphone cue",
+      "status": "0x92",
+      "number": "0x54",
+      "action": "mixer.cue_toggle",
+      "deck": 2,
+      "feedbackNumber": "0x54"
+    },
+    {
+      "name": "Deck D headphone cue",
+      "status": "0x93",
+      "number": "0x54",
+      "action": "mixer.cue_toggle",
+      "deck": 3,
+      "feedbackNumber": "0x54"
+    },
+    {
+      "name": "Deck C headphone cue (shift)",
+      "status": "0x90",
+      "number": "0x68",
+      "action": "mixer.cue_toggle",
+      "deck": 2,
+      "feedbackNumber": "0x68"
+    },
+    {
+      "name": "Deck D headphone cue (shift)",
+      "status": "0x91",
+      "number": "0x68",
+      "action": "mixer.cue_toggle",
+      "deck": 3,
+      "feedbackNumber": "0x68"
+    },
+    {
+      "name": "Deck A headphone cue (shift)",
+      "status": "0x92",
+      "number": "0x68",
+      "action": "mixer.cue_toggle",
+      "deck": 0,
+      "feedbackNumber": "0x68"
+    },
+    {
+      "name": "Deck B headphone cue (shift)",
+      "status": "0x93",
+      "number": "0x68",
+      "action": "mixer.cue_toggle",
+      "deck": 1,
+      "feedbackNumber": "0x68"
+    },
+    {
+      "name": "Deck A auto loop",
+      "status": "0x90",
+      "number": "0x14",
+      "action": "loop.beats",
+      "deck": 0,
+      "slot": 4
+    },
+    {
+      "name": "Deck B auto loop",
+      "status": "0x91",
+      "number": "0x14",
+      "action": "loop.beats",
+      "deck": 1,
+      "slot": 4
+    },
+    {
+      "name": "Deck C auto loop",
+      "status": "0x92",
+      "number": "0x14",
+      "action": "loop.beats",
+      "deck": 2,
+      "slot": 4
+    },
+    {
+      "name": "Deck D auto loop",
+      "status": "0x93",
+      "number": "0x14",
+      "action": "loop.beats",
+      "deck": 3,
+      "slot": 4
+    },
+    {
+      "name": "Deck A loop on/off",
+      "status": "0x90",
+      "number": "0x50",
+      "action": "loop.toggle",
+      "deck": 0
+    },
+    {
+      "name": "Deck B loop on/off",
+      "status": "0x91",
+      "number": "0x50",
+      "action": "loop.toggle",
+      "deck": 1
+    },
+    {
+      "name": "Deck C loop on/off",
+      "status": "0x92",
+      "number": "0x50",
+      "action": "loop.toggle",
+      "deck": 2
+    },
+    {
+      "name": "Deck D loop on/off",
+      "status": "0x93",
+      "number": "0x50",
+      "action": "loop.toggle",
+      "deck": 3
+    },
+    {
+      "name": "Deck A loop halve",
+      "status": "0x90",
+      "number": "0x12",
+      "action": "loop.halve",
+      "deck": 0
+    },
+    {
+      "name": "Deck B loop halve",
+      "status": "0x91",
+      "number": "0x12",
+      "action": "loop.halve",
+      "deck": 1
+    },
+    {
+      "name": "Deck C loop halve",
+      "status": "0x92",
+      "number": "0x12",
+      "action": "loop.halve",
+      "deck": 2
+    },
+    {
+      "name": "Deck D loop halve",
+      "status": "0x93",
+      "number": "0x12",
+      "action": "loop.halve",
+      "deck": 3
+    },
+    {
+      "name": "Deck A loop in",
+      "status": "0x90",
+      "number": "0x61",
+      "action": "loop.in",
+      "deck": 0
+    },
+    {
+      "name": "Deck B loop in",
+      "status": "0x91",
+      "number": "0x61",
+      "action": "loop.in",
+      "deck": 1
+    },
+    {
+      "name": "Deck C loop in",
+      "status": "0x92",
+      "number": "0x61",
+      "action": "loop.in",
+      "deck": 2
+    },
+    {
+      "name": "Deck D loop in",
+      "status": "0x93",
+      "number": "0x61",
+      "action": "loop.in",
+      "deck": 3
+    },
+    {
+      "name": "Deck A loop double",
+      "status": "0x90",
+      "number": "0x13",
+      "action": "loop.double",
+      "deck": 0
+    },
+    {
+      "name": "Deck B loop double",
+      "status": "0x91",
+      "number": "0x13",
+      "action": "loop.double",
+      "deck": 1
+    },
+    {
+      "name": "Deck C loop double",
+      "status": "0x92",
+      "number": "0x13",
+      "action": "loop.double",
+      "deck": 2
+    },
+    {
+      "name": "Deck D loop double",
+      "status": "0x93",
+      "number": "0x13",
+      "action": "loop.double",
+      "deck": 3
+    },
+    {
+      "name": "Deck A loop out",
+      "status": "0x90",
+      "number": "0x62",
+      "action": "loop.out",
+      "deck": 0
+    },
+    {
+      "name": "Deck B loop out",
+      "status": "0x91",
+      "number": "0x62",
+      "action": "loop.out",
+      "deck": 1
+    },
+    {
+      "name": "Deck C loop out",
+      "status": "0x92",
+      "number": "0x62",
+      "action": "loop.out",
+      "deck": 2
+    },
+    {
+      "name": "Deck D loop out",
+      "status": "0x93",
+      "number": "0x62",
+      "action": "loop.out",
+      "deck": 3
+    },
+    {
+      "name": "Crossfader",
+      "status": "0xB6",
+      "number": "0x1F",
+      "fineNumber": "0x3F",
+      "action": "mixer.crossfader",
+      "mode": "absolute14"
+    },
+    {
+      "name": "Deck A jump length halve",
+      "status": "0x97",
+      "number": "0x40",
+      "action": "pad.param_shift",
+      "deck": 0,
+      "slot": 0
+    },
+    {
+      "name": "Deck B jump length halve",
+      "status": "0x98",
+      "number": "0x40",
+      "action": "pad.param_shift",
+      "deck": 1,
+      "slot": 0
+    },
+    {
+      "name": "Deck C jump length halve",
+      "status": "0x99",
+      "number": "0x40",
+      "action": "pad.param_shift",
+      "deck": 2,
+      "slot": 0
+    },
+    {
+      "name": "Deck D jump length halve",
+      "status": "0x9A",
+      "number": "0x40",
+      "action": "pad.param_shift",
+      "deck": 3,
+      "slot": 0
+    },
+    {
+      "name": "Deck A jump back 4",
+      "status": "0x97",
+      "number": "0x48",
+      "action": "deck.beatjump_back",
+      "deck": 0,
+      "slot": 4
+    },
+    {
+      "name": "Deck B jump back 4",
+      "status": "0x98",
+      "number": "0x48",
+      "action": "deck.beatjump_back",
+      "deck": 1,
+      "slot": 4
+    },
+    {
+      "name": "Deck C jump back 4",
+      "status": "0x99",
+      "number": "0x48",
+      "action": "deck.beatjump_back",
+      "deck": 2,
+      "slot": 4
+    },
+    {
+      "name": "Deck D jump back 4",
+      "status": "0x9A",
+      "number": "0x48",
+      "action": "deck.beatjump_back",
+      "deck": 3,
+      "slot": 4
+    },
+    {
+      "name": "Deck A jump length double",
+      "status": "0x97",
+      "number": "0x41",
+      "action": "pad.param_shift",
+      "deck": 0,
+      "slot": 1
+    },
+    {
+      "name": "Deck B jump length double",
+      "status": "0x98",
+      "number": "0x41",
+      "action": "pad.param_shift",
+      "deck": 1,
+      "slot": 1
+    },
+    {
+      "name": "Deck C jump length double",
+      "status": "0x99",
+      "number": "0x41",
+      "action": "pad.param_shift",
+      "deck": 2,
+      "slot": 1
+    },
+    {
+      "name": "Deck D jump length double",
+      "status": "0x9A",
+      "number": "0x41",
+      "action": "pad.param_shift",
+      "deck": 3,
+      "slot": 1
+    },
+    {
+      "name": "Deck A jump back 8",
+      "status": "0x97",
+      "number": "0x49",
+      "action": "deck.beatjump_back",
+      "deck": 0,
+      "slot": 5
+    },
+    {
+      "name": "Deck B jump back 8",
+      "status": "0x98",
+      "number": "0x49",
+      "action": "deck.beatjump_back",
+      "deck": 1,
+      "slot": 5
+    },
+    {
+      "name": "Deck C jump back 8",
+      "status": "0x99",
+      "number": "0x49",
+      "action": "deck.beatjump_back",
+      "deck": 2,
+      "slot": 5
+    },
+    {
+      "name": "Deck D jump back 8",
+      "status": "0x9A",
+      "number": "0x49",
+      "action": "deck.beatjump_back",
+      "deck": 3,
+      "slot": 5
+    },
+    {
+      "name": "Deck A jump back",
+      "status": "0x97",
+      "number": "0x42",
+      "action": "pad.param",
+      "deck": 0,
+      "slot": 0
+    },
+    {
+      "name": "Deck B jump back",
+      "status": "0x98",
+      "number": "0x42",
+      "action": "pad.param",
+      "deck": 1,
+      "slot": 0
+    },
+    {
+      "name": "Deck C jump back",
+      "status": "0x99",
+      "number": "0x42",
+      "action": "pad.param",
+      "deck": 2,
+      "slot": 0
+    },
+    {
+      "name": "Deck D jump back",
+      "status": "0x9A",
+      "number": "0x42",
+      "action": "pad.param",
+      "deck": 3,
+      "slot": 0
+    },
+    {
+      "name": "Deck A jump back 16",
+      "status": "0x97",
+      "number": "0x4A",
+      "action": "deck.beatjump_back",
+      "deck": 0,
+      "slot": 6
+    },
+    {
+      "name": "Deck B jump back 16",
+      "status": "0x98",
+      "number": "0x4A",
+      "action": "deck.beatjump_back",
+      "deck": 1,
+      "slot": 6
+    },
+    {
+      "name": "Deck C jump back 16",
+      "status": "0x99",
+      "number": "0x4A",
+      "action": "deck.beatjump_back",
+      "deck": 2,
+      "slot": 6
+    },
+    {
+      "name": "Deck D jump back 16",
+      "status": "0x9A",
+      "number": "0x4A",
+      "action": "deck.beatjump_back",
+      "deck": 3,
+      "slot": 6
+    },
+    {
+      "name": "Deck A jump forward",
+      "status": "0x97",
+      "number": "0x43",
+      "action": "pad.param",
+      "deck": 0,
+      "slot": 1
+    },
+    {
+      "name": "Deck B jump forward",
+      "status": "0x98",
+      "number": "0x43",
+      "action": "pad.param",
+      "deck": 1,
+      "slot": 1
+    },
+    {
+      "name": "Deck C jump forward",
+      "status": "0x99",
+      "number": "0x43",
+      "action": "pad.param",
+      "deck": 2,
+      "slot": 1
+    },
+    {
+      "name": "Deck D jump forward",
+      "status": "0x9A",
+      "number": "0x43",
+      "action": "pad.param",
+      "deck": 3,
+      "slot": 1
+    },
+    {
+      "name": "Deck A jump back 32",
+      "status": "0x97",
+      "number": "0x4B",
+      "action": "deck.beatjump_back",
+      "deck": 0,
+      "slot": 7
+    },
+    {
+      "name": "Deck B jump back 32",
+      "status": "0x98",
+      "number": "0x4B",
+      "action": "deck.beatjump_back",
+      "deck": 1,
+      "slot": 7
+    },
+    {
+      "name": "Deck C jump back 32",
+      "status": "0x99",
+      "number": "0x4B",
+      "action": "deck.beatjump_back",
+      "deck": 2,
+      "slot": 7
+    },
+    {
+      "name": "Deck D jump back 32",
+      "status": "0x9A",
+      "number": "0x4B",
+      "action": "deck.beatjump_back",
+      "deck": 3,
+      "slot": 7
+    },
+    {
+      "name": "Deck A jump forward 4",
+      "status": "0x97",
+      "number": "0x4C",
+      "action": "deck.beatjump_forward",
+      "deck": 0,
+      "slot": 4
+    },
+    {
+      "name": "Deck B jump forward 4",
+      "status": "0x98",
+      "number": "0x4C",
+      "action": "deck.beatjump_forward",
+      "deck": 1,
+      "slot": 4
+    },
+    {
+      "name": "Deck C jump forward 4",
+      "status": "0x99",
+      "number": "0x4C",
+      "action": "deck.beatjump_forward",
+      "deck": 2,
+      "slot": 4
+    },
+    {
+      "name": "Deck D jump forward 4",
+      "status": "0x9A",
+      "number": "0x4C",
+      "action": "deck.beatjump_forward",
+      "deck": 3,
+      "slot": 4
+    },
+    {
+      "name": "Deck A jump forward 8",
+      "status": "0x97",
+      "number": "0x4D",
+      "action": "deck.beatjump_forward",
+      "deck": 0,
+      "slot": 5
+    },
+    {
+      "name": "Deck B jump forward 8",
+      "status": "0x98",
+      "number": "0x4D",
+      "action": "deck.beatjump_forward",
+      "deck": 1,
+      "slot": 5
+    },
+    {
+      "name": "Deck C jump forward 8",
+      "status": "0x99",
+      "number": "0x4D",
+      "action": "deck.beatjump_forward",
+      "deck": 2,
+      "slot": 5
+    },
+    {
+      "name": "Deck D jump forward 8",
+      "status": "0x9A",
+      "number": "0x4D",
+      "action": "deck.beatjump_forward",
+      "deck": 3,
+      "slot": 5
+    },
+    {
+      "name": "Deck A jump forward 16",
+      "status": "0x97",
+      "number": "0x4E",
+      "action": "deck.beatjump_forward",
+      "deck": 0,
+      "slot": 6
+    },
+    {
+      "name": "Deck B jump forward 16",
+      "status": "0x98",
+      "number": "0x4E",
+      "action": "deck.beatjump_forward",
+      "deck": 1,
+      "slot": 6
+    },
+    {
+      "name": "Deck C jump forward 16",
+      "status": "0x99",
+      "number": "0x4E",
+      "action": "deck.beatjump_forward",
+      "deck": 2,
+      "slot": 6
+    },
+    {
+      "name": "Deck D jump forward 16",
+      "status": "0x9A",
+      "number": "0x4E",
+      "action": "deck.beatjump_forward",
+      "deck": 3,
+      "slot": 6
+    },
+    {
+      "name": "Deck A jump forward 32",
+      "status": "0x97",
+      "number": "0x4F",
+      "action": "deck.beatjump_forward",
+      "deck": 0,
+      "slot": 7
+    },
+    {
+      "name": "Deck B jump forward 32",
+      "status": "0x98",
+      "number": "0x4F",
+      "action": "deck.beatjump_forward",
+      "deck": 1,
+      "slot": 7
+    },
+    {
+      "name": "Deck C jump forward 32",
+      "status": "0x99",
+      "number": "0x4F",
+      "action": "deck.beatjump_forward",
+      "deck": 2,
+      "slot": 7
+    },
+    {
+      "name": "Deck D jump forward 32",
+      "status": "0x9A",
+      "number": "0x4F",
+      "action": "deck.beatjump_forward",
+      "deck": 3,
+      "slot": 7
+    },
+    {
+      "name": "Deck A hot cue 1",
+      "status": "0x97",
+      "number": "0x00",
+      "action": "pad.hotcue",
+      "deck": 0,
+      "slot": 0,
+      "feedbackNumber": "0x00"
+    },
+    {
+      "name": "Deck B hot cue 1",
+      "status": "0x98",
+      "number": "0x00",
+      "action": "pad.hotcue",
+      "deck": 1,
+      "slot": 0,
+      "feedbackNumber": "0x00"
+    },
+    {
+      "name": "Deck C hot cue 1",
+      "status": "0x99",
+      "number": "0x00",
+      "action": "pad.hotcue",
+      "deck": 2,
+      "slot": 0,
+      "feedbackNumber": "0x00"
+    },
+    {
+      "name": "Deck D hot cue 1",
+      "status": "0x9A",
+      "number": "0x00",
+      "action": "pad.hotcue",
+      "deck": 3,
+      "slot": 0,
+      "feedbackNumber": "0x00"
+    },
+    {
+      "name": "Deck A clear hot cue 1",
+      "status": "0x97",
+      "number": "0x08",
+      "action": "pad.hotcue_clear",
+      "deck": 0,
+      "slot": 0
+    },
+    {
+      "name": "Deck B clear hot cue 1",
+      "status": "0x98",
+      "number": "0x08",
+      "action": "pad.hotcue_clear",
+      "deck": 1,
+      "slot": 0
+    },
+    {
+      "name": "Deck C clear hot cue 1",
+      "status": "0x99",
+      "number": "0x08",
+      "action": "pad.hotcue_clear",
+      "deck": 2,
+      "slot": 0
+    },
+    {
+      "name": "Deck D clear hot cue 1",
+      "status": "0x9A",
+      "number": "0x08",
+      "action": "pad.hotcue_clear",
+      "deck": 3,
+      "slot": 0
+    },
+    {
+      "name": "Deck A hot cue 2",
+      "status": "0x97",
+      "number": "0x01",
+      "action": "pad.hotcue",
+      "deck": 0,
+      "slot": 1,
+      "feedbackNumber": "0x01"
+    },
+    {
+      "name": "Deck B hot cue 2",
+      "status": "0x98",
+      "number": "0x01",
+      "action": "pad.hotcue",
+      "deck": 1,
+      "slot": 1,
+      "feedbackNumber": "0x01"
+    },
+    {
+      "name": "Deck C hot cue 2",
+      "status": "0x99",
+      "number": "0x01",
+      "action": "pad.hotcue",
+      "deck": 2,
+      "slot": 1,
+      "feedbackNumber": "0x01"
+    },
+    {
+      "name": "Deck D hot cue 2",
+      "status": "0x9A",
+      "number": "0x01",
+      "action": "pad.hotcue",
+      "deck": 3,
+      "slot": 1,
+      "feedbackNumber": "0x01"
+    },
+    {
+      "name": "Deck A clear hot cue 2",
+      "status": "0x97",
+      "number": "0x09",
+      "action": "pad.hotcue_clear",
+      "deck": 0,
+      "slot": 1
+    },
+    {
+      "name": "Deck B clear hot cue 2",
+      "status": "0x98",
+      "number": "0x09",
+      "action": "pad.hotcue_clear",
+      "deck": 1,
+      "slot": 1
+    },
+    {
+      "name": "Deck C clear hot cue 2",
+      "status": "0x99",
+      "number": "0x09",
+      "action": "pad.hotcue_clear",
+      "deck": 2,
+      "slot": 1
+    },
+    {
+      "name": "Deck D clear hot cue 2",
+      "status": "0x9A",
+      "number": "0x09",
+      "action": "pad.hotcue_clear",
+      "deck": 3,
+      "slot": 1
+    },
+    {
+      "name": "Deck A hot cue 3",
+      "status": "0x97",
+      "number": "0x02",
+      "action": "pad.hotcue",
+      "deck": 0,
+      "slot": 2,
+      "feedbackNumber": "0x02"
+    },
+    {
+      "name": "Deck B hot cue 3",
+      "status": "0x98",
+      "number": "0x02",
+      "action": "pad.hotcue",
+      "deck": 1,
+      "slot": 2,
+      "feedbackNumber": "0x02"
+    },
+    {
+      "name": "Deck C hot cue 3",
+      "status": "0x99",
+      "number": "0x02",
+      "action": "pad.hotcue",
+      "deck": 2,
+      "slot": 2,
+      "feedbackNumber": "0x02"
+    },
+    {
+      "name": "Deck D hot cue 3",
+      "status": "0x9A",
+      "number": "0x02",
+      "action": "pad.hotcue",
+      "deck": 3,
+      "slot": 2,
+      "feedbackNumber": "0x02"
+    },
+    {
+      "name": "Deck A clear hot cue 3",
+      "status": "0x97",
+      "number": "0x0A",
+      "action": "pad.hotcue_clear",
+      "deck": 0,
+      "slot": 2
+    },
+    {
+      "name": "Deck B clear hot cue 3",
+      "status": "0x98",
+      "number": "0x0A",
+      "action": "pad.hotcue_clear",
+      "deck": 1,
+      "slot": 2
+    },
+    {
+      "name": "Deck C clear hot cue 3",
+      "status": "0x99",
+      "number": "0x0A",
+      "action": "pad.hotcue_clear",
+      "deck": 2,
+      "slot": 2
+    },
+    {
+      "name": "Deck D clear hot cue 3",
+      "status": "0x9A",
+      "number": "0x0A",
+      "action": "pad.hotcue_clear",
+      "deck": 3,
+      "slot": 2
+    },
+    {
+      "name": "Deck A hot cue 4",
+      "status": "0x97",
+      "number": "0x03",
+      "action": "pad.hotcue",
+      "deck": 0,
+      "slot": 3,
+      "feedbackNumber": "0x03"
+    },
+    {
+      "name": "Deck B hot cue 4",
+      "status": "0x98",
+      "number": "0x03",
+      "action": "pad.hotcue",
+      "deck": 1,
+      "slot": 3,
+      "feedbackNumber": "0x03"
+    },
+    {
+      "name": "Deck C hot cue 4",
+      "status": "0x99",
+      "number": "0x03",
+      "action": "pad.hotcue",
+      "deck": 2,
+      "slot": 3,
+      "feedbackNumber": "0x03"
+    },
+    {
+      "name": "Deck D hot cue 4",
+      "status": "0x9A",
+      "number": "0x03",
+      "action": "pad.hotcue",
+      "deck": 3,
+      "slot": 3,
+      "feedbackNumber": "0x03"
+    },
+    {
+      "name": "Deck A clear hot cue 4",
+      "status": "0x97",
+      "number": "0x0B",
+      "action": "pad.hotcue_clear",
+      "deck": 0,
+      "slot": 3
+    },
+    {
+      "name": "Deck B clear hot cue 4",
+      "status": "0x98",
+      "number": "0x0B",
+      "action": "pad.hotcue_clear",
+      "deck": 1,
+      "slot": 3
+    },
+    {
+      "name": "Deck C clear hot cue 4",
+      "status": "0x99",
+      "number": "0x0B",
+      "action": "pad.hotcue_clear",
+      "deck": 2,
+      "slot": 3
+    },
+    {
+      "name": "Deck D clear hot cue 4",
+      "status": "0x9A",
+      "number": "0x0B",
+      "action": "pad.hotcue_clear",
+      "deck": 3,
+      "slot": 3
+    },
+    {
+      "name": "Deck A hot cue 5",
+      "status": "0x97",
+      "number": "0x04",
+      "action": "pad.hotcue",
+      "deck": 0,
+      "slot": 4,
+      "feedbackNumber": "0x04"
+    },
+    {
+      "name": "Deck B hot cue 5",
+      "status": "0x98",
+      "number": "0x04",
+      "action": "pad.hotcue",
+      "deck": 1,
+      "slot": 4,
+      "feedbackNumber": "0x04"
+    },
+    {
+      "name": "Deck C hot cue 5",
+      "status": "0x99",
+      "number": "0x04",
+      "action": "pad.hotcue",
+      "deck": 2,
+      "slot": 4,
+      "feedbackNumber": "0x04"
+    },
+    {
+      "name": "Deck D hot cue 5",
+      "status": "0x9A",
+      "number": "0x04",
+      "action": "pad.hotcue",
+      "deck": 3,
+      "slot": 4,
+      "feedbackNumber": "0x04"
+    },
+    {
+      "name": "Deck A clear hot cue 5",
+      "status": "0x97",
+      "number": "0x0C",
+      "action": "pad.hotcue_clear",
+      "deck": 0,
+      "slot": 4
+    },
+    {
+      "name": "Deck B clear hot cue 5",
+      "status": "0x98",
+      "number": "0x0C",
+      "action": "pad.hotcue_clear",
+      "deck": 1,
+      "slot": 4
+    },
+    {
+      "name": "Deck C clear hot cue 5",
+      "status": "0x99",
+      "number": "0x0C",
+      "action": "pad.hotcue_clear",
+      "deck": 2,
+      "slot": 4
+    },
+    {
+      "name": "Deck D clear hot cue 5",
+      "status": "0x9A",
+      "number": "0x0C",
+      "action": "pad.hotcue_clear",
+      "deck": 3,
+      "slot": 4
+    },
+    {
+      "name": "Deck A hot cue 6",
+      "status": "0x97",
+      "number": "0x05",
+      "action": "pad.hotcue",
+      "deck": 0,
+      "slot": 5,
+      "feedbackNumber": "0x05"
+    },
+    {
+      "name": "Deck B hot cue 6",
+      "status": "0x98",
+      "number": "0x05",
+      "action": "pad.hotcue",
+      "deck": 1,
+      "slot": 5,
+      "feedbackNumber": "0x05"
+    },
+    {
+      "name": "Deck C hot cue 6",
+      "status": "0x99",
+      "number": "0x05",
+      "action": "pad.hotcue",
+      "deck": 2,
+      "slot": 5,
+      "feedbackNumber": "0x05"
+    },
+    {
+      "name": "Deck D hot cue 6",
+      "status": "0x9A",
+      "number": "0x05",
+      "action": "pad.hotcue",
+      "deck": 3,
+      "slot": 5,
+      "feedbackNumber": "0x05"
+    },
+    {
+      "name": "Deck A clear hot cue 6",
+      "status": "0x97",
+      "number": "0x0D",
+      "action": "pad.hotcue_clear",
+      "deck": 0,
+      "slot": 5
+    },
+    {
+      "name": "Deck B clear hot cue 6",
+      "status": "0x98",
+      "number": "0x0D",
+      "action": "pad.hotcue_clear",
+      "deck": 1,
+      "slot": 5
+    },
+    {
+      "name": "Deck C clear hot cue 6",
+      "status": "0x99",
+      "number": "0x0D",
+      "action": "pad.hotcue_clear",
+      "deck": 2,
+      "slot": 5
+    },
+    {
+      "name": "Deck D clear hot cue 6",
+      "status": "0x9A",
+      "number": "0x0D",
+      "action": "pad.hotcue_clear",
+      "deck": 3,
+      "slot": 5
+    },
+    {
+      "name": "Deck A hot cue 7",
+      "status": "0x97",
+      "number": "0x06",
+      "action": "pad.hotcue",
+      "deck": 0,
+      "slot": 6,
+      "feedbackNumber": "0x06"
+    },
+    {
+      "name": "Deck B hot cue 7",
+      "status": "0x98",
+      "number": "0x06",
+      "action": "pad.hotcue",
+      "deck": 1,
+      "slot": 6,
+      "feedbackNumber": "0x06"
+    },
+    {
+      "name": "Deck C hot cue 7",
+      "status": "0x99",
+      "number": "0x06",
+      "action": "pad.hotcue",
+      "deck": 2,
+      "slot": 6,
+      "feedbackNumber": "0x06"
+    },
+    {
+      "name": "Deck D hot cue 7",
+      "status": "0x9A",
+      "number": "0x06",
+      "action": "pad.hotcue",
+      "deck": 3,
+      "slot": 6,
+      "feedbackNumber": "0x06"
+    },
+    {
+      "name": "Deck A clear hot cue 7",
+      "status": "0x97",
+      "number": "0x0E",
+      "action": "pad.hotcue_clear",
+      "deck": 0,
+      "slot": 6
+    },
+    {
+      "name": "Deck B clear hot cue 7",
+      "status": "0x98",
+      "number": "0x0E",
+      "action": "pad.hotcue_clear",
+      "deck": 1,
+      "slot": 6
+    },
+    {
+      "name": "Deck C clear hot cue 7",
+      "status": "0x99",
+      "number": "0x0E",
+      "action": "pad.hotcue_clear",
+      "deck": 2,
+      "slot": 6
+    },
+    {
+      "name": "Deck D clear hot cue 7",
+      "status": "0x9A",
+      "number": "0x0E",
+      "action": "pad.hotcue_clear",
+      "deck": 3,
+      "slot": 6
+    },
+    {
+      "name": "Deck A hot cue 8",
+      "status": "0x97",
+      "number": "0x07",
+      "action": "pad.hotcue",
+      "deck": 0,
+      "slot": 7,
+      "feedbackNumber": "0x07"
+    },
+    {
+      "name": "Deck B hot cue 8",
+      "status": "0x98",
+      "number": "0x07",
+      "action": "pad.hotcue",
+      "deck": 1,
+      "slot": 7,
+      "feedbackNumber": "0x07"
+    },
+    {
+      "name": "Deck C hot cue 8",
+      "status": "0x99",
+      "number": "0x07",
+      "action": "pad.hotcue",
+      "deck": 2,
+      "slot": 7,
+      "feedbackNumber": "0x07"
+    },
+    {
+      "name": "Deck D hot cue 8",
+      "status": "0x9A",
+      "number": "0x07",
+      "action": "pad.hotcue",
+      "deck": 3,
+      "slot": 7,
+      "feedbackNumber": "0x07"
+    },
+    {
+      "name": "Deck A clear hot cue 8",
+      "status": "0x97",
+      "number": "0x0F",
+      "action": "pad.hotcue_clear",
+      "deck": 0,
+      "slot": 7
+    },
+    {
+      "name": "Deck B clear hot cue 8",
+      "status": "0x98",
+      "number": "0x0F",
+      "action": "pad.hotcue_clear",
+      "deck": 1,
+      "slot": 7
+    },
+    {
+      "name": "Deck C clear hot cue 8",
+      "status": "0x99",
+      "number": "0x0F",
+      "action": "pad.hotcue_clear",
+      "deck": 2,
+      "slot": 7
+    },
+    {
+      "name": "Deck D clear hot cue 8",
+      "status": "0x9A",
+      "number": "0x0F",
+      "action": "pad.hotcue_clear",
+      "deck": 3,
+      "slot": 7
+    },
+    {
+      "name": "Deck A roll 0.25",
+      "status": "0x97",
+      "number": "0x52",
+      "action": "loop.roll",
+      "deck": 0,
+      "slot": 0
+    },
+    {
+      "name": "Deck B roll 0.25",
+      "status": "0x98",
+      "number": "0x52",
+      "action": "loop.roll",
+      "deck": 1,
+      "slot": 0
+    },
+    {
+      "name": "Deck C roll 0.25",
+      "status": "0x99",
+      "number": "0x52",
+      "action": "loop.roll",
+      "deck": 2,
+      "slot": 0
+    },
+    {
+      "name": "Deck D roll 0.25",
+      "status": "0x9A",
+      "number": "0x52",
+      "action": "loop.roll",
+      "deck": 3,
+      "slot": 0
+    },
+    {
+      "name": "Deck A roll 0.5",
+      "status": "0x97",
+      "number": "0x53",
+      "action": "loop.roll",
+      "deck": 0,
+      "slot": 1
+    },
+    {
+      "name": "Deck B roll 0.5",
+      "status": "0x98",
+      "number": "0x53",
+      "action": "loop.roll",
+      "deck": 1,
+      "slot": 1
+    },
+    {
+      "name": "Deck C roll 0.5",
+      "status": "0x99",
+      "number": "0x53",
+      "action": "loop.roll",
+      "deck": 2,
+      "slot": 1
+    },
+    {
+      "name": "Deck D roll 0.5",
+      "status": "0x9A",
+      "number": "0x53",
+      "action": "loop.roll",
+      "deck": 3,
+      "slot": 1
+    },
+    {
+      "name": "Deck A roll 1",
+      "status": "0x97",
+      "number": "0x54",
+      "action": "loop.roll",
+      "deck": 0,
+      "slot": 2
+    },
+    {
+      "name": "Deck B roll 1",
+      "status": "0x98",
+      "number": "0x54",
+      "action": "loop.roll",
+      "deck": 1,
+      "slot": 2
+    },
+    {
+      "name": "Deck C roll 1",
+      "status": "0x99",
+      "number": "0x54",
+      "action": "loop.roll",
+      "deck": 2,
+      "slot": 2
+    },
+    {
+      "name": "Deck D roll 1",
+      "status": "0x9A",
+      "number": "0x54",
+      "action": "loop.roll",
+      "deck": 3,
+      "slot": 2
+    },
+    {
+      "name": "Deck A roll 2",
+      "status": "0x97",
+      "number": "0x55",
+      "action": "loop.roll",
+      "deck": 0,
+      "slot": 3
+    },
+    {
+      "name": "Deck B roll 2",
+      "status": "0x98",
+      "number": "0x55",
+      "action": "loop.roll",
+      "deck": 1,
+      "slot": 3
+    },
+    {
+      "name": "Deck C roll 2",
+      "status": "0x99",
+      "number": "0x55",
+      "action": "loop.roll",
+      "deck": 2,
+      "slot": 3
+    },
+    {
+      "name": "Deck D roll 2",
+      "status": "0x9A",
+      "number": "0x55",
+      "action": "loop.roll",
+      "deck": 3,
+      "slot": 3
+    },
+    {
+      "name": "Deck A roll 4",
+      "status": "0x97",
+      "number": "0x56",
+      "action": "loop.roll",
+      "deck": 0,
+      "slot": 4
+    },
+    {
+      "name": "Deck B roll 4",
+      "status": "0x98",
+      "number": "0x56",
+      "action": "loop.roll",
+      "deck": 1,
+      "slot": 4
+    },
+    {
+      "name": "Deck C roll 4",
+      "status": "0x99",
+      "number": "0x56",
+      "action": "loop.roll",
+      "deck": 2,
+      "slot": 4
+    },
+    {
+      "name": "Deck D roll 4",
+      "status": "0x9A",
+      "number": "0x56",
+      "action": "loop.roll",
+      "deck": 3,
+      "slot": 4
+    },
+    {
+      "name": "Deck A roll 8",
+      "status": "0x97",
+      "number": "0x57",
+      "action": "loop.roll",
+      "deck": 0,
+      "slot": 5
+    },
+    {
+      "name": "Deck B roll 8",
+      "status": "0x98",
+      "number": "0x57",
+      "action": "loop.roll",
+      "deck": 1,
+      "slot": 5
+    },
+    {
+      "name": "Deck C roll 8",
+      "status": "0x99",
+      "number": "0x57",
+      "action": "loop.roll",
+      "deck": 2,
+      "slot": 5
+    },
+    {
+      "name": "Deck D roll 8",
+      "status": "0x9A",
+      "number": "0x57",
+      "action": "loop.roll",
+      "deck": 3,
+      "slot": 5
+    },
+    {
+      "name": "Sampler 1",
+      "status": "0x97",
+      "number": "0x30",
+      "action": "sampler.trigger",
+      "slot": 0
+    },
+    {
+      "name": "Sampler 5",
+      "status": "0x98",
+      "number": "0x30",
+      "action": "sampler.trigger",
+      "slot": 4
+    },
+    {
+      "name": "Sampler 1",
+      "status": "0x99",
+      "number": "0x30",
+      "action": "sampler.trigger",
+      "slot": 0
+    },
+    {
+      "name": "Sampler 5",
+      "status": "0x9A",
+      "number": "0x30",
+      "action": "sampler.trigger",
+      "slot": 4
+    },
+    {
+      "name": "Sampler 1 stop",
+      "status": "0x97",
+      "number": "0x38",
+      "action": "sampler.stop",
+      "slot": 0
+    },
+    {
+      "name": "Sampler 5 stop",
+      "status": "0x98",
+      "number": "0x38",
+      "action": "sampler.stop",
+      "slot": 4
+    },
+    {
+      "name": "Sampler 1 stop",
+      "status": "0x99",
+      "number": "0x38",
+      "action": "sampler.stop",
+      "slot": 0
+    },
+    {
+      "name": "Sampler 5 stop",
+      "status": "0x9A",
+      "number": "0x38",
+      "action": "sampler.stop",
+      "slot": 4
+    },
+    {
+      "name": "Sampler 2",
+      "status": "0x97",
+      "number": "0x31",
+      "action": "sampler.trigger",
+      "slot": 1
+    },
+    {
+      "name": "Sampler 6",
+      "status": "0x98",
+      "number": "0x31",
+      "action": "sampler.trigger",
+      "slot": 5
+    },
+    {
+      "name": "Sampler 2",
+      "status": "0x99",
+      "number": "0x31",
+      "action": "sampler.trigger",
+      "slot": 1
+    },
+    {
+      "name": "Sampler 6",
+      "status": "0x9A",
+      "number": "0x31",
+      "action": "sampler.trigger",
+      "slot": 5
+    },
+    {
+      "name": "Sampler 2 stop",
+      "status": "0x97",
+      "number": "0x39",
+      "action": "sampler.stop",
+      "slot": 1
+    },
+    {
+      "name": "Sampler 6 stop",
+      "status": "0x98",
+      "number": "0x39",
+      "action": "sampler.stop",
+      "slot": 5
+    },
+    {
+      "name": "Sampler 2 stop",
+      "status": "0x99",
+      "number": "0x39",
+      "action": "sampler.stop",
+      "slot": 1
+    },
+    {
+      "name": "Sampler 6 stop",
+      "status": "0x9A",
+      "number": "0x39",
+      "action": "sampler.stop",
+      "slot": 5
+    },
+    {
+      "name": "Sampler 3",
+      "status": "0x97",
+      "number": "0x32",
+      "action": "sampler.trigger",
+      "slot": 2
+    },
+    {
+      "name": "Sampler 7",
+      "status": "0x98",
+      "number": "0x32",
+      "action": "sampler.trigger",
+      "slot": 6
+    },
+    {
+      "name": "Sampler 3",
+      "status": "0x99",
+      "number": "0x32",
+      "action": "sampler.trigger",
+      "slot": 2
+    },
+    {
+      "name": "Sampler 7",
+      "status": "0x9A",
+      "number": "0x32",
+      "action": "sampler.trigger",
+      "slot": 6
+    },
+    {
+      "name": "Sampler 3 stop",
+      "status": "0x97",
+      "number": "0x3A",
+      "action": "sampler.stop",
+      "slot": 2
+    },
+    {
+      "name": "Sampler 7 stop",
+      "status": "0x98",
+      "number": "0x3A",
+      "action": "sampler.stop",
+      "slot": 6
+    },
+    {
+      "name": "Sampler 3 stop",
+      "status": "0x99",
+      "number": "0x3A",
+      "action": "sampler.stop",
+      "slot": 2
+    },
+    {
+      "name": "Sampler 7 stop",
+      "status": "0x9A",
+      "number": "0x3A",
+      "action": "sampler.stop",
+      "slot": 6
+    },
+    {
+      "name": "Sampler 4",
+      "status": "0x97",
+      "number": "0x33",
+      "action": "sampler.trigger",
+      "slot": 3
+    },
+    {
+      "name": "Sampler 8",
+      "status": "0x98",
+      "number": "0x33",
+      "action": "sampler.trigger",
+      "slot": 7
+    },
+    {
+      "name": "Sampler 4",
+      "status": "0x99",
+      "number": "0x33",
+      "action": "sampler.trigger",
+      "slot": 3
+    },
+    {
+      "name": "Sampler 8",
+      "status": "0x9A",
+      "number": "0x33",
+      "action": "sampler.trigger",
+      "slot": 7
+    },
+    {
+      "name": "Sampler 4 stop",
+      "status": "0x97",
+      "number": "0x3B",
+      "action": "sampler.stop",
+      "slot": 3
+    },
+    {
+      "name": "Sampler 8 stop",
+      "status": "0x98",
+      "number": "0x3B",
+      "action": "sampler.stop",
+      "slot": 7
+    },
+    {
+      "name": "Sampler 4 stop",
+      "status": "0x99",
+      "number": "0x3B",
+      "action": "sampler.stop",
+      "slot": 3
+    },
+    {
+      "name": "Sampler 8 stop",
+      "status": "0x9A",
+      "number": "0x3B",
+      "action": "sampler.stop",
+      "slot": 7
+    }
+  ]
+}
