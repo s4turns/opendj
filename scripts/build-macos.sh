@@ -24,8 +24,8 @@ Intel tests/runs on Apple Silicon require Rosetta. Universal tests run natively;
 use --arch x86_64 --test to exercise the Intel version on Apple Silicon.
 OpenVINO is disabled unless requested; its libraries must match every requested
 architecture. ONNX Runtime is likewise off unless requested: use the
-onnxruntime-osx-arm64 release for arm64, or osx-universal2 for any other
-architecture; its library is copied into the app. The macOS visualizer backend is not implemented yet.
+onnxruntime-osx-arm64 release, for arm64 only, as recent releases have no
+Intel or universal2 build; its library is copied into the app. The macOS visualizer backend is not implemented yet.
 USAGE
 }
 
@@ -152,7 +152,7 @@ if [[ -n "$onnxruntime_dir" ]]; then
     onnxruntime_archs="$(lipo -archs "$onnxruntime_dir/lib/libonnxruntime.dylib")"
     for requested_architecture in ${cmake_architectures//;/ }; do
         [[ " $onnxruntime_archs " == *" $requested_architecture "* ]] \
-            || fail "ONNX Runtime in $onnxruntime_dir has no $requested_architecture (it has: $onnxruntime_archs). Use the osx-universal2 release."
+            || fail "ONNX Runtime in $onnxruntime_dir has no $requested_architecture (it has: $onnxruntime_archs). Recent releases are arm64 only: build for --arch arm64, or leave ONNX Runtime out."
     done
 
     # The app links the runtime directly, so it will not even open on a macOS
