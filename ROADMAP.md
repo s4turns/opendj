@@ -76,7 +76,8 @@ that was listed after it except video.
 | Broadcasting to Icecast | ✅ | `src/stream/`, verified against a real Icecast 2.4.4 |
 | Broadcasting to YouTube and Twitch | 🚧 | `src/stream/RtmpBroadcaster.*`, `RtmpConnection.*`. The loopback test against ffmpeg's own listener passes 20 runs in 20 on Linux and 5 in 5 on Windows; never tried against a real platform |
 | MilkDrop visuals | ✅ | `src/visual/Visualizer.*`, `src/ui/VisualizerComponent.*`. projectM v4 on an offscreen context, in a window of its own and in the RTMP broadcast. EGL on Linux, WGL on Windows. `NowPlayingOverlay` draws the title and what is coming up over it for 15 seconds |
-| Video | ⬜ | Playing video files, as opposed to drawing visuals. Very large. Probably a separate project |
+| Karaoke (#8) | ✅ | `src/visual/CdgTrack.*`, `src/ui/KaraokeComponent.*`: CD+G from MP3+G pairs, in a window of its own, following the deck. Checked picture for picture against FFmpeg; not yet with a real disc's rip |
+| Video (#8) | ⬜ | Playing video files, as opposed to drawing visuals. Designed in "Video and karaoke" below, not started |
 
 ## What to pick up next
 
@@ -89,7 +90,7 @@ that was listed after it except video.
 | More controllers (#4) | Next are the popular ones that live almost entirely in Mixxx's JavaScript and need translating by hand: Numark Mixtrack Platinum FX, Party Mix and DJ2GO2 Touch, Hercules Inpulse 500, Roland DJ-505, Denon MC7000, Pioneer DDJ-SB3. HID and bulk USB controllers, such as Traktor's S2 and S4, need a layer OpenDJ does not have |
 | Arch | `scripts/build.sh` knows the Arch packages but has never been run there |
 | macOS hardware coverage | Apple Silicon builds, tests and opens with CoreAudio. Intel hardware and the DJ-202 on macOS still need checking; see Platforms below |
-| Video (#8) | Playing video files is unstarted, and probably its own project. The visualiser is separate and built |
+| Video (#8) | Designed in "Video and karaoke" below. Next is `PictureOutput`, which puts karaoke in the broadcast too, then measuring the MJPEG conversion before any video is played |
 | The visualiser on macOS | Linux and Windows have an offscreen context, from EGL and WGL. macOS needs the CGL equivalent, and nothing there has been tried at all |
 | RTMP against a real YouTube or Twitch account | Verified so far only against ffmpeg's own loopback RTMP listener; the handshake has never reached an actual platform |
 
@@ -130,7 +131,7 @@ Some of it is partly there already: pitch bend through the jog wheel's nudge.
 
 | Missing | Notes |
 | --- | --- |
-| Video and karaoke | Already listed above as probably its own project |
+| Video and karaoke (#8) | Karaoke from CD+G is done. Video is designed but not started; see "Video and karaoke" below |
 | Streaming services (#31) | The Internet Archive is done: search, licences, and tracks fetched into a library folder. The rest are closed for now. Tidal needs DRM and partner access; Beatport and Beatsource are partner-only; SoundCloud's terms forbid mixing and its credentials cannot ship; Spotify forbids mixing outright; Apple Music only plays through MusicKit; Free Music Archive has no API. Audius could be next, but its terms allow keeping audio for one session only, and which of its tracks may be mixed is unclear. Jamendo needs a key per user |
 | Lighting (#32) | Done: DMX over Art-Net, sACN and USB Pro with four shows, and the beat and buttons to lighting software over OS2L. Tested against the published packet formats and over a network connection, not yet with real lights |
 | Everything around it (#33) | A remote control app, scripting, skins, cloud sync. VST3 effects, also listed there, are done (#34) |
@@ -673,6 +674,111 @@ to an unreachable server as live: it had no stderr pipe, so "still running" was 
 It has one now, read by a thread of its own, and waits for the same `Output #0` the POSIX side does.
 
 macOS is what is left: it needs the CGL equivalent of that context class.
+
+## Video and karaoke
+
+Issue 8 asked first for a design: what a video deck is, how it follows the audio deck, what draws
+it, and what it costs the audio thread. This is that design. The first part of it, CD+G karaoke,
+is built; video is not.
+
+**A video deck is not a new kind of deck.** It is a picture source attached to an ordinary deck,
+and the deck plays the track's sound the way it plays anything else. For a video file, the
+soundtrack is taken out at load (by ffmpeg, below) and loaded as the deck's track, so nothing in
+the deck, the mixer or the analysis changes, and beat grids, cues, key lock and stems all apply.
+
+**It follows the deck by asking where the deck is.** `Deck::getPositionSeconds()` is an atomic the
+audio thread publishes anyway, in track time, right through scratching, loops, cues, slip and
+tempo. Every frame, the picture source reads it and shows what belongs at that moment. Nothing is
+told to seek or kept in step; a picture that only ever depends on the playhead cannot drift. That
+asks one thing of a source: any moment must be reachable quickly, backwards too.
+
+**It costs the audio thread nothing.** The audio thread is only read from: the deck positions and
+the fader and crossfader values `AudioEngine::getDeckAudibility()` already exposes. Nothing new
+runs on it, nothing it does waits on a picture, and a picture that is late is dropped rather than
+waited for.
+
+**What draws it.** Today the karaoke window draws on the message thread, which is plenty for 300 by
+216 pixels a few times a second. Video needs more, and the broadcast needs pictures whether or not
+a window is open, so the next piece is a `PictureOutput`: a thread of its own that asks each source
+for its picture at its deck's position, blends them by how much each deck is heard, and hands the
+result to the windows and to `RtmpBroadcaster::pushVideoFrame`, at the broadcast's size. MilkDrop
+becomes one more source. That also gives macOS a picture for its broadcast, where the visualiser
+has no context yet.
+
+**How video is decoded.**
+
+| Choice | For | Against |
+| --- | --- | --- |
+| **ffmpeg as a separate program** (chosen) | Already found and run for RTMP; nothing to build, ship or keep up with | The user installs it. Needs the conversion below to reach any moment quickly |
+| FFmpeg's libraries, linked | The most control. LGPL 2.1 or GPL 2 or later depending on options, so compatible with GPLv3 | Builds for three platforms, major versions that break their API, codec patents in OpenDJ's own binaries |
+| Each system's own decoder | Nothing to ship | Three implementations with different formats, and no single one on Linux |
+| JUCE's `juce_video` | The least code | No Linux at all, and it plays into a view of its own, which suits neither mixing nor the broadcast |
+
+A video file is written for playing forwards: most frames only make sense given the ones before
+them, so going back means going back to the last whole frame and decoding forwards from there,
+which is too slow for a scratch. So each clip is converted once, when it is loaded, to a small
+file at the picture's size in which every frame stands alone (MJPEG), and read from that. A rough
+estimate is 135 to 225 MB of temporary file per five minutes at 360p, and **that has to be measured
+before anything is built on it.** The ffmpeg found for RTMP insists on libx264, which decoding does
+not need, so finding it will need its own, looser test. It is started through `OwnedProcess`, like
+the broadcast's.
+
+**Where it is shown.** A window of its own, which double-click fills the screen with; later, a
+choice of display. Visuals and karaoke already work like that. `VisualizerComponent` shrinks a
+picture to fit but never enlarges it, which suits a 1280 by 720 frame in a small window and not a
+projector; karaoke scales to fill, and the visuals panel should too.
+
+**Stages.**
+
+| Stage | State |
+| --- | --- |
+| This note | ✅ |
+| CD+G karaoke from MP3+G pairs, in a window of its own | ✅ `src/visual/CdgTrack.*`, `src/ui/KaraokeComponent.*` |
+| `PictureOutput`: karaoke and visuals into the broadcast, a choice of display | ⬜ |
+| MP3+G zip files, the other way karaoke is sold | ⬜ JUCE reads zips |
+| Video on one deck, after measuring the conversion | ⬜ |
+| Video on every deck, blended by the crossfader | ⬜ |
+
+### CD+G karaoke
+
+CD+G is the lyrics format of karaoke discs. Ripped, it becomes an MP3+G pair: the song, and a
+`.cdg` file of the same name beside it. A `.cdg` file is nothing but 24-byte packets, 300 a second
+from the first moment of the song, each a small drawing instruction on a 300 by 216 screen of 16
+colours: fill it, fill its border, load eight colours, draw or XOR a 6 by 12 tile, or scroll. The
+picture at any moment is every packet before it applied in order, so it suits the design above
+exactly: `CdgTrack::seek` brings the screen to any moment. Forwards it applies the packets in
+between. For going back, the screen is kept every ten seconds when the file is loaded (at most
+200 of them, about 13 MB for an hour), and a jump back starts from the nearest one before it.
+
+The standard is sold rather than published, so this was written from Jim Bumgardner's "CD+G
+Revealed" and FFmpeg's cdgraphics decoder, and then checked against FFmpeg: four random 40-second
+files using every instruction, compared picture for picture at 1,673 moments, all identical. Two
+things came out of that:
+
+- **A preset with a repeat count is skipped.** Discs send a fill more than once in case one is
+  lost to a scratch, and number the copies. Acting on a copy would wipe out whatever was drawn
+  in between.
+- **Wrapping scrolls follow FFmpeg exactly,** including a corner that is arguably wrong: when a
+  scroll moves both ways at once, the strips it uncovers are filled without themselves being
+  moved the other way. FFmpeg's behaviour is what most players show, so it is the one to match.
+  The one place OpenDJ differs on purpose is a scroll that moves nothing. FFmpeg then replaces
+  the screen with a fresh, unfilled buffer; here nothing happens. The random files used for the
+  comparison leave such scrolls out.
+
+**The window.** `KaraokeComponent` notices when a deck loads a track with a `.cdg` beside it and
+reads it on a thread of its own. It shows the deck that is playing, and of those the loudest
+through its fader and the crossfader, so mixing from one karaoke track into the next hands the
+singer over with the music. It draws the screen at 4:3, the shape of the television it was made
+for, as large as the window allows, without smoothing.
+
+**The picture was black on macOS** at first, while the decoding was right. The image was written
+a byte at a time as three-byte RGB, and macOS keeps an RGB image with a fourth byte, which stayed
+zero and made every pixel transparent. Writing through `BitmapData::setPixelColour` fixed it.
+`VisualizerComponent` writes its frames the same way and will show the same black when macOS gets
+visuals.
+
+`scripts/make-karaoke.py` writes a `.cdg` from timed lines of text, lit a word at a time, to try
+it without a disc. FFmpeg decodes its files, which is a second check on the format.
 
 ## Picking a device worth playing on
 

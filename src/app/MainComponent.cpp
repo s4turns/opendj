@@ -329,6 +329,10 @@ MainComponent::MainComponent()
     visualsButton.onClick = [this] { toggleVisuals(); };
     addAndMakeVisible (visualsButton);
 
+    karaokeButton.setTooltip ("Karaoke lyrics from CD+G files, in a window of their own for the singer");
+    karaokeButton.onClick = [this] { toggleKaraoke(); };
+    addAndMakeVisible (karaokeButton);
+
     midiSettingsButton.setTooltip ("Set up a controller, or choose your own keyboard shortcuts");
     midiSettingsButton.onClick = [this] { showMidiSettings(); };
     addAndMakeVisible (midiSettingsButton);
@@ -379,8 +383,9 @@ MainComponent::~MainComponent()
     saveSettings();
 
     // Before the engine stops: the window's panel reads the visualiser on a
-    // timer, and the visualiser is the engine's.
+    // timer, and the visualiser is the engine's. Karaoke reads the decks.
     visualsWindow.reset();
+    karaokeWindow.reset();
 
     autoMix.stop();
     engine.stop();
@@ -1794,6 +1799,77 @@ void MainComponent::applyVisualSettings()
         statusLabel.setText (error, juce::dontSendNotification);
 }
 
+/** Holds the karaoke lyrics. Unlike the visuals there is nothing else to
+    stop, so closing the window turns karaoke off, just as the button does. */
+class MainComponent::KaraokeWindow final : public juce::DocumentWindow
+{
+public:
+    explicit KaraokeWindow (AudioEngine& engineToRead)
+        : juce::DocumentWindow ("OpenDJ karaoke", juce::Colours::black, juce::DocumentWindow::allButtons)
+    {
+        auto* lyrics = new KaraokeComponent (engineToRead);
+        lyrics->onShownDeckChanged = [this] (int deck)
+        {
+            setName (deck < 0 ? juce::String ("OpenDJ karaoke")
+                              : "OpenDJ karaoke: deck " + juce::String::charToString ((juce::juce_wchar) ('A' + deck)));
+        };
+
+        setUsingNativeTitleBar (true);
+        setContentOwned (lyrics, false);
+        setResizable (true, false);
+        setResizeLimits (320, 240, 7680, 4320);
+        centreWithSize (800, 600);
+    }
+
+    /** Gives the screen back if it has it. Otherwise closing it while it
+        fills the screen, from its own close button or the Karaoke button on
+        another display, would leave macOS hiding the Dock and menu bar,
+        with nothing left in kiosk mode to undo it. */
+    ~KaraokeWindow() override
+    {
+        auto& desktop = juce::Desktop::getInstance();
+
+        if (desktop.getKioskModeComponent() == this)
+            desktop.setKioskModeComponent (nullptr, false);
+    }
+
+    /** Told when the window's own close button is pressed. */
+    std::function<void()> onClose;
+
+    void closeButtonPressed() override
+    {
+        setVisible (false);
+
+        if (onClose != nullptr)
+            onClose();
+    }
+};
+
+void MainComponent::toggleKaraoke()
+{
+    if (karaokeWindow != nullptr)
+    {
+        karaokeWindow.reset();
+        karaokeButton.setColour (juce::TextButton::buttonColourId, juce::Colour (0xff2c2c34));
+        return;
+    }
+
+    karaokeWindow = std::make_unique<KaraokeWindow> (engine);
+
+    // Not deleted from inside its own close button, but straight after.
+    karaokeWindow->onClose = [safe = juce::Component::SafePointer<MainComponent> (this)]
+    {
+        juce::MessageManager::callAsync ([safe]
+        {
+            if (safe != nullptr && safe->karaokeWindow != nullptr)
+                safe->toggleKaraoke();
+        });
+    };
+    karaokeWindow->setVisible (true);
+    karaokeWindow->toFront (true);
+    karaokeButton.setColour (juce::TextButton::buttonColourId, juce::Colour (0xff8e44ad));
+}
+
 void MainComponent::showVisualsWindow()
 {
     if (visualsWindow == nullptr)
@@ -1851,6 +1927,8 @@ void MainComponent::resized()
     rtmpButton.setBounds (footer.removeFromLeft (110));
     footer.removeFromLeft (6);
     visualsButton.setBounds (footer.removeFromLeft (80));
+    footer.removeFromLeft (6);
+    karaokeButton.setBounds (footer.removeFromLeft (84));
     footer.removeFromLeft (6);
     midiSettingsButton.setBounds (footer.removeFromLeft (94));
 

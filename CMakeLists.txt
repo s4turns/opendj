@@ -317,6 +317,7 @@ endif()
 set(OPENDJ_ENGINE_SOURCES
     ${CMAKE_SOURCE_DIR}/src/core/AudioEngine.cpp
     ${CMAKE_SOURCE_DIR}/src/online/ArchiveCatalogue.cpp
+    ${CMAKE_SOURCE_DIR}/src/visual/CdgTrack.cpp
     ${CMAKE_SOURCE_DIR}/src/online/ArchiveClient.cpp
     ${CMAKE_SOURCE_DIR}/src/core/Deck.cpp
     ${CMAKE_SOURCE_DIR}/src/core/AutoMix.cpp
@@ -417,6 +418,7 @@ target_sources(OpenDJ PRIVATE
     src/ui/LightsComponent.cpp
     src/ui/TimecodeSetupComponent.cpp
     src/ui/ArchiveComponent.cpp
+    src/ui/KaraokeComponent.cpp
     src/ui/MidiSetupComponent.cpp
     src/ui/PlatterComponent.cpp
     src/ui/WaveformComponent.cpp

@@ -32,6 +32,7 @@
 #include "ui/ArchiveComponent.h"
 #include "core/AutoMix.h"
 #include "ui/VisualizerComponent.h"
+#include "ui/KaraokeComponent.h"
 
 #include <array>
 #include <functional>
@@ -157,6 +158,7 @@ private:
         carrying them. */
     void toggleVisuals();
     void showVisualsWindow();
+    void toggleKaraoke();
 
     /** Restarts running visuals at the broadcast's size if that changed. */
     void applyVisualSettings();
@@ -235,6 +237,7 @@ private:
     juce::TextButton streamButton { "Stream" };
     juce::TextButton rtmpButton { "RTMP" };
     juce::TextButton visualsButton { "Visuals" };
+    juce::TextButton karaokeButton { "Karaoke" };
     juce::TextButton linkButton { "Link" };
     juce::TextButton lightsButton { "Lights" };
     juce::Component::SafePointer<juce::DialogWindow> lightsWindow;
@@ -245,6 +248,10 @@ private:
         main window's layout is spoken for. */
     class VisualsWindow;
     std::unique_ptr<VisualsWindow> visualsWindow;
+
+    /** The same, for karaoke lyrics: the singer's screen is rarely this one. */
+    class KaraokeWindow;
+    std::unique_ptr<KaraokeWindow> karaokeWindow;
     juce::Label statusLabel;
 
     // A line about plugins, shown in the status bar for a while and then gone,

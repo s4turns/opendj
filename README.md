@@ -39,7 +39,7 @@ platters, with seven more controllers mapped from Mixxx's work and waiting to be
 See [ROADMAP.md](ROADMAP.md) for what is done, what is left, and where to start. The short
 version: everything in the first milestone works, and most of what a VirtualDJ user would reach
 for in a set is there too. What is left is mostly checking recent work on real hardware and in real
-sets, a history and smart folders, and video.
+sets, a history and smart folders, and video, which is designed but not started.
 
 ## Using it
 
@@ -304,6 +304,21 @@ so it has to be the same device the mic is on:
 - **Linux:** PipeWire and PulseAudio can offer a monitor of any output as an input.
 - **Audio interfaces:** many have a loopback channel pair built in, which is the simplest way to
   get a mic and the computer's audio on one device.
+
+## Karaoke
+
+**Karaoke** opens a window with the lyrics of karaoke tracks in it, for the singer's screen or a
+projector; double-click it to fill the screen. It reads CD+G, the format of karaoke discs, as it
+comes in MP3+G pairs: the song, and a `.cdg` file with the same name beside it, such as
+`Song.mp3` and `Song.cdg`. Load the song as usual; nothing else needs doing.
+
+The lyrics follow the deck rather than a clock, so they stay with the song through a cue, a loop,
+a scratch or a tempo change. With karaoke on more than one deck, the window shows the one that is
+playing and loudest on the crossfader, so mixing into the next song brings its lyrics up with it.
+Key shift moves a song into the singer's range, and the mic strip has talkover.
+
+Not yet: MP3+G in zip files (unpack them first), karaoke in the RTMP broadcast, and video. To try
+it without a karaoke disc, `scripts/make-karaoke.py` writes a `.cdg` from timed lines of text.
 
 ## Ableton Link
 
