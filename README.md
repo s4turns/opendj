@@ -561,8 +561,7 @@ control you learn starts a new one named after the controller.
 
 ## Installing a release
 
-Each release comes ready built for three systems. A system missing from a release is added to it
-once someone has built it.
+Every release comes ready built for all of these systems:
 
 - **Windows** (64-bit, 10 or 11): `OpenDJ-<version>-windows-x64.zip`. Unzip it anywhere and
   run `OpenDJ.exe`; nothing needs installing. The build is not code signed, so the first time
@@ -589,6 +588,11 @@ files, with SHA-256 checksums, in `dist/`. For a release, the Mac images are mad
 `scripts/package-macos.sh --arch arm64 --onnxruntime <dir>` and `--arch x86_64`, and the Fedora
 package by the **package** workflow on the server: started by hand from the Actions tab, it
 builds the RPM in a Fedora container, then installs it in a clean one and checks that it starts.
+
+A release goes out for every system or not at all. Before tagging one, build all four packages
+from the commit to be tagged; each script runs the tests and packs nothing if one fails. The
+server's checks on each push cover Fedora and Debian only, so this is where a problem on Windows or
+macOS shows. Publish the release once every file is there.
 
 ## Building
 
