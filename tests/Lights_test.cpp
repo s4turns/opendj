@@ -1400,7 +1400,15 @@ TEST_CASE ("lights are driven, and go out when they are switched off", "[lights]
         if (! node.next (100).empty())
             ++count;
 
-    REQUIRE (count > 15);
+    // macOS may wake a program with no window up to 75 ms late to save power,
+    // as it does on GitHub's machines, which makes each 25 ms wait about 100.
+   #if JUCE_MAC
+    constexpr auto fewest = 5;
+   #else
+    constexpr auto fewest = 15;
+   #endif
+
+    REQUIRE (count > fewest);
     REQUIRE (count < 60);
 
     lights.setBlackout (true);
