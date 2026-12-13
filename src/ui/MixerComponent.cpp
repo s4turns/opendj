@@ -159,6 +159,11 @@ MixerComponent::MixerComponent (AudioEngine& engineToUse, Mixer& mixerToControl)
     crossfader.setRange (-1.0, 1.0, 0.0);
     crossfader.setValue (0.0, juce::dontSendNotification);
     crossfader.setDoubleClickReturnValue (true, 0.0);
+
+    // A crossfader has no empty end: the default look fills the track from the
+    // left up to the thumb, in a colour close to the panel's, so a centred
+    // crossfader looked hard left. One colour either side shows where it is.
+    crossfader.setColour (juce::Slider::trackColourId, crossfader.findColour (juce::Slider::backgroundColourId));
     crossfader.onValueChange = [this]
     {
         mixer.setCrossfaderPosition (static_cast<float> (crossfader.getValue()));
