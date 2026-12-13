@@ -114,6 +114,8 @@ jobs:
             runner: macos-15
           - arch: x86_64
             runner: macos-15-intel
+    # The README's buttons find each job by its name.
+    name: macos-${{ matrix.arch }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 120
     env:

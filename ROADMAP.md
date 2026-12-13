@@ -1190,8 +1190,8 @@ through Gitea's push mirror. Gitea reads the same files, so the jobs that start 
 skipped anywhere but GitHub: its own runner is the laptop it lives on.
 
 `.github/workflows/build.yml` runs on pushes to `main` and `testing`, on pull requests on GitHub,
-and on demand from the Actions tab. The README carries a status badge per branch; a badge is for
-the whole workflow, so one covers every system.
+and on demand from the Actions tab. The README has a button per system and branch. GitHub's own
+badges cover a whole workflow, so they are drawn by shields.io, which finds each job by its name.
 
 | Job | Runs on |
 | --- | --- |
