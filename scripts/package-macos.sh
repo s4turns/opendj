@@ -25,10 +25,13 @@ repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 [[ "$(uname -s)" == Darwin ]] || fail "This script requires macOS."
 
 architecture="universal"
+onnxruntime_dir=""
 build_args=()
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --arch) [[ $# -ge 2 ]] || fail "--arch needs a value."; architecture="$2"; shift 2 ;;
+        --onnxruntime) [[ $# -ge 2 ]] || fail "--onnxruntime needs a value."
+            onnxruntime_dir="$2"; build_args+=("$1" "$2"); shift 2 ;;
         --release|--debug|--run|--test) fail "$1 is decided by this script." ;;
         -h|--help) sed -n '3,20p' "${BASH_SOURCE[0]}" | sed 's/^# \?//'; exit 0 ;;
         *) build_args+=("$1"); shift ;;
@@ -49,6 +52,21 @@ stage="$(mktemp -d)"
 trap 'rm -rf "$stage"' EXIT
 
 ditto "$app" "$stage/OpenDJ.app"
+
+# ONNX Runtime is MIT licensed, which asks that its notice goes wherever the
+# library does: into the app, which is what people keep, and beside it on the
+# disk image, where they can see it. Before signing, as the app changes.
+licences=()
+if [[ -n "$onnxruntime_dir" ]]; then
+    for notice in LICENSE ThirdPartyNotices.txt; do
+        [[ -f "$onnxruntime_dir/$notice" ]] || fail "ONNX Runtime in $onnxruntime_dir has no $notice to pack with it."
+    done
+    notices="$stage/OpenDJ.app/Contents/Resources/Licences/ONNX Runtime"
+    mkdir -p "$notices"
+    cp "$onnxruntime_dir/LICENSE" "$notices/LICENSE.txt"
+    cp "$onnxruntime_dir/ThirdPartyNotices.txt" "$notices/ThirdPartyNotices.txt"
+    licences+=("$notices")
+fi
 
 if [[ -n "${OPENDJ_SIGN_IDENTITY:-}" ]]; then
     # Hardened runtime, which notarizing requires, with the one exception the
@@ -74,6 +92,10 @@ codesign --verify --deep --strict "$stage/OpenDJ.app"
 
 ln -s /Applications "$stage/Applications"
 cp "$repo_root/LICENSE" "$stage/LICENSE.txt"
+if [[ ${#licences[@]} -gt 0 ]]; then
+    mkdir -p "$stage/Licences"
+    cp -R "${licences[@]}" "$stage/Licences/"
+fi
 
 mkdir -p "$dist"
 dmg="$dist/$name.dmg"
