@@ -134,7 +134,7 @@ Some of it is partly there already: pitch bend through the jog wheel's nudge.
 | Video and karaoke (#8) | Karaoke from CD+G is done. Video is designed but not started; see "Video and karaoke" below |
 | Streaming services (#31) | The Internet Archive is done: search, licences, and tracks fetched into a library folder. The rest are closed for now. Tidal needs DRM and partner access; Beatport and Beatsource are partner-only; SoundCloud's terms forbid mixing and its credentials cannot ship; Spotify forbids mixing outright; Apple Music only plays through MusicKit; Free Music Archive has no API. Audius could be next, but its terms allow keeping audio for one session only, and which of its tracks may be mixed is unclear. Jamendo needs a key per user |
 | Lighting (#32) | Done: DMX over Art-Net, sACN and USB Pro with four shows, and the beat and buttons to lighting software over OS2L. Tested against the published packet formats and over a network connection, not yet with real lights |
-| Everything around it (#33) | A remote control app, scripting, skins, cloud sync. VST3 effects, also listed there, are done (#34) |
+| Everything around it (#33) | Split into one issue each, none started: a remote from a phone's browser (#51), JavaScript scripting for controllers and keys (#52), skins as colour themes and then layouts (#53), and syncing the library through a folder the DJ already syncs (#54). VST3 effects, also listed there, are done (#34) |
 
 ## Platforms
 
