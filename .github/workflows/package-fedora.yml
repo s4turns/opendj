@@ -1,0 +1,80 @@
+name: package-fedora
+
+# Builds the Fedora package for a release on one of GitHub's machines, started
+# by hand like package-windows and package-macos beside it, so that all of a
+# release's files can come from one place. It is .gitea/workflows/package.yml
+# for GitHub: change both together.
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: Branch, tag or commit to build
+        default: testing
+        required: true
+      fedora:
+        description: Fedora release to build for
+        default: "44"
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  rpm:
+    runs-on: ubuntu-latest
+    container: fedora:${{ inputs.fedora }}
+    timeout-minutes: 90
+    steps:
+      - name: Install git so the checkout makes a real clone
+        run: dnf install -y git
+
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref }}
+
+      # Installs its own build dependencies, builds in Release, runs every
+      # test, and packs dist/opendj-<version>-1.fc<N>.x86_64.rpm with a
+      # .sha256 beside it.
+      - name: Build, test and pack
+        run: scripts/package-fedora.sh
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: fedora-x86_64
+          path: dist/
+          if-no-files-found: error
+
+  # A second, clean container: what someone installing the package gets, with
+  # none of the build's libraries around to hide a missing dependency.
+  install:
+    needs: rpm
+    runs-on: ubuntu-latest
+    container: fedora:${{ inputs.fedora }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: fedora-x86_64
+          path: dist
+
+      - name: Check the checksum
+        run: cd dist && sha256sum -c opendj-*.rpm.sha256
+
+      - name: Install the package as a user would
+        run: dnf install -y ./dist/opendj-*.rpm
+
+      - name: Every library the program needs is there
+        run: |
+          ldd /usr/bin/opendj
+          ! ldd /usr/bin/opendj | grep 'not found'
+
+      # No sound card and no screen in a container, so this shows the program
+      # gets as far as running with a virtual screen and no audio device, and
+      # is still running when it is stopped: timeout's 124.
+      - name: The program starts and keeps running
+        run: |
+          dnf install -y xorg-x11-server-Xvfb xorg-x11-xauth
+          status=0
+          HOME=/tmp/opendj-home timeout 20 xvfb-run -a opendj || status=$?
+          echo "exit status $status"
+          test "$status" -eq 124

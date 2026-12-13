@@ -1,0 +1,71 @@
+name: build
+
+# The same Fedora and Debian checks as .gitea/workflows/build.yml, on GitHub's
+# machines: for pull requests and forks there, and so a build does not depend
+# on the Gitea server's one runner. Change both together.
+#
+# Every push to main and testing reaches GitHub through the mirror.
+on:
+  push:
+    branches: [main, testing]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  fedora:
+    runs-on: ubuntu-latest
+    container: fedora:latest
+    timeout-minutes: 90
+    steps:
+      # Before the checkout, which needs git to make a real clone. GitHub brings
+      # its own node into the container, so unlike on Gitea that is not needed.
+      - name: Install the build dependencies
+        run: >
+          dnf install -y
+          gcc-c++ cmake ninja-build git pkgconf-pkg-config
+          alsa-lib-devel pipewire-jack-audio-connection-kit-devel sqlite-devel libcurl-devel
+          freetype-devel fontconfig-devel
+          libX11-devel libXext-devel libXinerama-devel
+          libXrandr-devel libXcursor-devel libXcomposite-devel
+          mesa-libGL-devel
+
+      - uses: actions/checkout@v7
+
+      - name: Configure
+        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo
+
+      - name: Build
+        run: cmake --build build --parallel
+
+      - name: Test
+        run: ctest --test-dir build --output-on-failure
+
+  debian:
+    runs-on: ubuntu-latest
+    # GitHub's own machine is Ubuntu, so Debian comes as a container.
+    container: debian:stable
+    timeout-minutes: 90
+    steps:
+      - name: Install the build dependencies
+        run: >
+          apt-get update && apt-get install -y --no-install-recommends
+          ca-certificates build-essential cmake ninja-build git pkg-config
+          libasound2-dev libjack-jackd2-dev libsqlite3-dev libcurl4-openssl-dev
+          libfreetype-dev libfontconfig1-dev
+          libx11-dev libxext-dev libxinerama-dev
+          libxrandr-dev libxcursor-dev libxcomposite-dev
+          libgl1-mesa-dev
+
+      - uses: actions/checkout@v7
+
+      - name: Configure
+        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo
+
+      - name: Build
+        run: cmake --build build --parallel
+
+      - name: Test
+        run: ctest --test-dir build --output-on-failure

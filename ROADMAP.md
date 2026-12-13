@@ -1195,15 +1195,20 @@ workflow rather than per job, so one badge covers both platforms.
 | debian | the Linux runner's own image | ✅ |
 | windows | removed, see below | ⬜ |
 
-Releases are packaged by three more workflows, each started by hand:
+The Fedora and Debian jobs also run on GitHub, from `.github/workflows/build.yml`, where pull
+requests and forks can use them; Debian is the `debian:stable` container there. The two files are
+kept in step by hand.
+
+Releases are packaged by more workflows, each started by hand:
 
 | Workflow | Runs on | Makes |
 | --- | --- | --- |
 | `.gitea/workflows/package.yml` | the Linux runner | the Fedora RPM |
+| `.github/workflows/package-fedora.yml` | GitHub's `ubuntu-latest` | the same RPM |
 | `.github/workflows/package-windows.yml` | GitHub's `windows-2022` | the Windows zip |
 | `.github/workflows/package-macos.yml` | GitHub's `macos-15` and `macos-15-intel` | both Mac images |
 
-The last two are on GitHub because it lends Windows and Mac machines to public projects, and the
+The Windows and Mac ones are only on GitHub because it lends Windows and Mac machines to public projects, and the
 Gitea server has only Linux. The code reaches GitHub through the push mirror. Gitea uses
 `.gitea/workflows` and ignores `.github/workflows` while it exists, so each side runs only its own.
 
@@ -1211,7 +1216,7 @@ Gitea server has only Linux. The code reaches GitHub through the push mirror. Gi
 | --- | --- |
 | The Fedora job installs `nodejs` and `git` first | `actions/checkout` is a JavaScript action and the stock image has neither. Without it the job fails in two seconds, long before a compiler is involved |
 | There is no Windows job | There was one, it worked, and it was removed: the only Windows runner was a desktop someone works on, and a five minute MSVC build per push made it unusable to type on. Windows is checked by building and testing there directly, which is what has actually caught things, including `NOMINMAX`, the MP3 bug and all three faults above |
-| A workflow has to be on `main` to get a button | Gitea and GitHub both list only the default branch's workflows. So a new or changed packaging workflow goes to `main` as well as `testing`, and the two on GitHub take the commit to build as an input rather than building `main` |
+| A workflow has to be on `main` to get a button | Gitea and GitHub both list only the default branch's workflows. So a new or changed packaging workflow goes to `main` as well as `testing`, and those on GitHub take the commit to build as an input rather than building `main` |
 | The mirror's GitHub token needs the `workflow` scope | GitHub refuses a push that adds or changes a file in `.github/workflows` from a token without it, and the mirror then falls behind |
 | A restored Windows job should call `scripts/build.ps1` | The script finds CMake, Ninja and the MSVC environment inside Build Tools, so the machine needs nothing on PATH but git and node |
 
