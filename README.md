@@ -560,16 +560,23 @@ control you learn starts a new one named after the controller.
 
 ## Installing a release
 
-Each release comes ready built for three systems:
+Each release comes ready built for three systems. A system missing from a release is added to it
+once someone has built it.
 
 - **Windows** (64-bit, 10 or 11): `OpenDJ-<version>-windows-x64.zip`. Unzip it anywhere and
   run `OpenDJ.exe`; nothing needs installing. The build is not code signed, so the first time
   Windows may say it protected the PC: choose **More info**, then **Run anyway**.
 - **Fedora**: `opendj-<version>-1.fc<N>.x86_64.rpm`, built for the Fedora release in its name.
   Install it with `sudo dnf install ./opendj-*.rpm`, which brings in what it needs too.
-- **macOS** (12.6 or newer, Apple Silicon and Intel): `OpenDJ-<version>-macos-universal.dmg`.
-  Drag OpenDJ into Applications. The app is not notarized, so the first launch has to be
-  approved: Control-click it, choose **Open**, then **Open** again.
+- **macOS**, one image for each kind of Mac:
+  - Apple Silicon (M1 and later), macOS 14 or newer: `OpenDJ-<version>-macos-arm64.dmg`. It
+    separates stems on the Apple GPU, with ONNX Runtime inside the app, which needs macOS 14.
+  - Intel, macOS 12.6 or newer: `OpenDJ-<version>-macos-x86_64.dmg`, without stems, because
+    ONNX Runtime is no longer published for Intel Macs.
+
+  Drag OpenDJ into Applications. The app is not signed with an Apple Developer ID or notarized,
+  so macOS refuses it the first time: open it once, then in **System Settings → Privacy &
+  Security** choose **Open Anyway** beside OpenDJ, and confirm.
 
 The controller mappings are included. The MilkDrop presets and the stem separation model are
 not; fetch them as described under [Building](#building) for your system.
@@ -577,7 +584,10 @@ not; fetch them as described under [Building](#building) for your system.
 Each package is made by one script, which builds in Release first:
 `pwsh scripts/package-windows.ps1`, `scripts/package-fedora.sh` (on Fedora, or with
 `--container` anywhere with Docker or Podman) and `scripts/package-macos.sh`. They leave their
-files, with SHA-256 checksums, in `dist/`.
+files, with SHA-256 checksums, in `dist/`. For a release, the Mac images are made with
+`scripts/package-macos.sh --arch arm64 --onnxruntime <dir>` and `--arch x86_64`, and the Fedora
+package by the **package** workflow on the server: started by hand from the Actions tab, it
+builds the RPM in a Fedora container, then installs it in a clean one and checks that it starts.
 
 ## Building
 
