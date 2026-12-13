@@ -19,9 +19,8 @@ namespace
     // while the engine numbers its bands low to high.
     constexpr int bandForRow (int row) noexcept { return 2 - row; }
 
-    // The strips are short on height, so a knob row is no taller than it must
-    // be: every pixel saved here is one more pixel of channel fader.
-    constexpr int knobRowHeight  = 36;
+    // The strips are short on height, so the boxes are no taller than they
+    // must be. The knob rows share what is left; see layOutStrip.
     constexpr int comboRowHeight = 20;
 
     const char* const rowNames[] { "Hi", "Mid", "Low", "Filter", "Echo", "Beats", "Reverb", "X-fade" };
@@ -65,6 +64,7 @@ MixerComponent::MixerComponent (AudioEngine& engineToUse, Mixer& mixerToControl)
 
             auto& knob = strip.eq[(size_t) row];
             configureKnob (knob);
+            knob.setLookAndFeel (&stripKnobLook);
             knob.setValue (0.5, juce::dontSendNotification);
             knob.setTooltip (juce::String (bandNames[row]) + " EQ: centre is flat, double-click to reset");
             knob.onValueChange = [this, channel, row, &knob]
@@ -75,6 +75,7 @@ MixerComponent::MixerComponent (AudioEngine& engineToUse, Mixer& mixerToControl)
         }
 
         configureKnob (strip.filter);
+        strip.filter.setLookAndFeel (&stripKnobLook);
         strip.filter.setValue (0.5, juce::dontSendNotification);
         strip.filter.setDoubleClickReturnValue (true, 0.5);
         strip.filter.setTooltip ("Filter: down is a low pass, up is a high pass, centre is off");
@@ -85,6 +86,7 @@ MixerComponent::MixerComponent (AudioEngine& engineToUse, Mixer& mixerToControl)
         addAndMakeVisible (strip.filter);
 
         configureKnob (strip.echo);
+        strip.echo.setLookAndFeel (&stripKnobLook);
         strip.echo.setValue (0.0, juce::dontSendNotification);
         strip.echo.setDoubleClickReturnValue (true, 0.0);
         strip.echo.setTooltip ("Echo: beat-synced repeats, off at the bottom");
@@ -108,6 +110,7 @@ MixerComponent::MixerComponent (AudioEngine& engineToUse, Mixer& mixerToControl)
         addAndMakeVisible (strip.echoBeats);
 
         configureKnob (strip.reverb);
+        strip.reverb.setLookAndFeel (&stripKnobLook);
         strip.reverb.setValue (0.0, juce::dontSendNotification);
         strip.reverb.setDoubleClickReturnValue (true, 0.0);
         strip.reverb.setTooltip ("Reverb: off at the bottom");
@@ -207,6 +210,43 @@ MixerComponent::MixerComponent (AudioEngine& engineToUse, Mixer& mixerToControl)
     addAndMakeVisible (crossfaderLabel);
 }
 
+void MixerComponent::StripKnobLook::drawRotarySlider (juce::Graphics& g, int x, int y, int width, int height,
+                                                     float position, float startAngle, float endAngle,
+                                                     juce::Slider& slider)
+{
+    // JUCE's own knob, drawn the same way, but with a margin of two pixels
+    // where JUCE leaves ten, and a line that thins with the knob. In a short
+    // row JUCE's would be a dot; this one is still a knob.
+    const auto bounds = juce::Rectangle<int> (x, y, width, height).toFloat().reduced (2.0f);
+    const auto radius = juce::jmin (bounds.getWidth(), bounds.getHeight()) / 2.0f;
+
+    if (radius < 2.0f)
+        return;
+
+    const auto toAngle = startAngle + position * (endAngle - startAngle);
+    const auto lineWidth = juce::jlimit (1.5f, 8.0f, radius * 0.3f);
+    const auto arcRadius = radius - lineWidth;
+    const auto centre = bounds.getCentre();
+    const juce::PathStrokeType stroke (lineWidth, juce::PathStrokeType::curved, juce::PathStrokeType::rounded);
+
+    juce::Path track;
+    track.addCentredArc (centre.x, centre.y, arcRadius, arcRadius, 0.0f, startAngle, endAngle, true);
+    g.setColour (slider.findColour (juce::Slider::rotarySliderOutlineColourId));
+    g.strokePath (track, stroke);
+
+    if (slider.isEnabled())
+    {
+        juce::Path value;
+        value.addCentredArc (centre.x, centre.y, arcRadius, arcRadius, 0.0f, startAngle, toAngle, true);
+        g.setColour (slider.findColour (juce::Slider::rotarySliderFillColourId));
+        g.strokePath (value, stroke);
+    }
+
+    const auto thumb = centre.getPointOnCircumference (arcRadius, toAngle);
+    g.setColour (slider.findColour (juce::Slider::thumbColourId));
+    g.fillEllipse (juce::Rectangle<float> (lineWidth * 2.0f, lineWidth * 2.0f).withCentre (thumb));
+}
+
 void MixerComponent::configureKnob (juce::Slider& knob)
 {
     knob.setSliderStyle (juce::Slider::RotaryHorizontalVerticalDrag);
@@ -301,29 +341,58 @@ void MixerComponent::layOutStrip (Strip& strip, juce::Rectangle<int> area)
     strip.heading.setBounds (area.removeFromTop (16));
     area.removeFromTop (4);
 
-    // Every strip names its own controls, so a knob on channel D can be read
-    // without looking all the way across to channel A.
-    const auto captionWidth = area.getWidth() * 2 / 5;
-    auto row = strip.captions.begin();
+    strip.cue.setBounds (area.removeFromBottom (24).reduced (4, 2));
+    area.removeFromBottom (2);
 
-    const auto placeRow = [&] (juce::Component& control, int height)
+    // Every strip names its own controls, so a knob on channel D can be read
+    // without looking all the way across to channel A. Captions are found by
+    // name, since the rows are not laid out in the order they are listed.
+    const auto captionWidth = area.getWidth() * 2 / 5;
+
+    const auto caption = [&strip] (int row) -> juce::Label& { return strip.captions[(size_t) row]; };
+
+    // The two boxes go along the bottom, the whole width of the strip: a box
+    // needs room for its arrow as well as its text, which the knob column
+    // beside the fader does not have.
+    const auto placeBox = [&] (juce::ComboBox& box, int row)
     {
-        auto bounds = area.removeFromTop (height);
-        (row++)->setBounds (bounds.removeFromLeft (captionWidth));
-        control.setBounds (bounds.reduced (2, height == comboRowHeight ? 1 : 2));
+        auto bounds = area.removeFromBottom (comboRowHeight);
+        caption (row).setBounds (bounds.removeFromLeft (captionWidth));
+        box.setBounds (bounds.reduced (2, 1));
     };
 
-    for (auto& knob : strip.eq)
-        placeRow (knob, knobRowHeight);
+    placeBox (strip.assign, 7);
+    placeBox (strip.echoBeats, 5);
+    area.removeFromBottom (2);
 
-    placeRow (strip.filter, knobRowHeight);
-    placeRow (strip.echo, knobRowHeight);
-    placeRow (strip.echoBeats, comboRowHeight);
-    placeRow (strip.reverb, knobRowHeight);
-    placeRow (strip.assign, comboRowHeight);
+    // The fader has a column of its own down the right of the strip, beside
+    // the knobs rather than under them. Under them it only ever had what the
+    // rows of knobs and boxes left over, which at an ordinary window height
+    // was nothing, so the faders were there but could not be seen. Here it
+    // runs the height of the six knobs, about the length of a fader on a real
+    // mixer, and no longer, so a taller window does not stretch it.
+    // The six knob rows share what height there is, up to a comfortable most,
+    // so a short window shrinks them all rather than cutting off the last.
+    const auto rowHeight = juce::jlimit (0, 34, area.getHeight() / 6);
+    const auto knobsHeight = rowHeight * 6;
+    auto faderColumn = area.removeFromRight (juce::jlimit (20, 30, area.getWidth() / 4));
+    strip.fader.setBounds (faderColumn.withHeight (juce::jmin (faderColumn.getHeight(), knobsHeight)).reduced (0, 2));
+    area.removeFromRight (2);
 
-    strip.cue.setBounds (area.removeFromBottom (24).reduced (4, 2));
-    strip.fader.setBounds (area.reduced (10, 6));
+    const auto placeKnob = [&] (juce::Slider& knob, int row)
+    {
+        auto bounds = area.removeFromTop (rowHeight);
+        caption (row).setBounds (bounds.removeFromLeft (captionWidth));
+        knob.setBounds (bounds.reduced (2, 1));
+    };
+
+    // Reverb above echo, so echo sits directly over its Beats box.
+    for (int band = 0; band < 3; ++band)
+        placeKnob (strip.eq[(size_t) band], band);
+
+    placeKnob (strip.filter, 3);
+    placeKnob (strip.reverb, 6);
+    placeKnob (strip.echo, 4);
 }
 
 void MixerComponent::resized()

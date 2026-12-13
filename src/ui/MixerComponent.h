@@ -43,12 +43,22 @@ private:
         std::array<juce::Label, 8> captions; // a name beside each row, top to bottom
     };
 
+    /** Draws a strip's knobs with less margin than JUCE's own: its knob
+        leaves ten pixels on every side, which in a short row leaves a dot.
+        Declared before the strips so it outlives their knobs. */
+    struct StripKnobLook final : public juce::LookAndFeel_V4
+    {
+        void drawRotarySlider (juce::Graphics& g, int x, int y, int width, int height, float position,
+                               float startAngle, float endAngle, juce::Slider& slider) override;
+    };
+
     void configureKnob (juce::Slider& knob);
     void layOutStrip (Strip& strip, juce::Rectangle<int> area);
 
     AudioEngine& engine;
     Mixer& mixer;
 
+    StripKnobLook stripKnobLook;
     std::array<Strip, Mixer::numChannels> strips;
     juce::Slider crossfader;
     juce::ComboBox curveBox;
