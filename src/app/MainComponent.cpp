@@ -9,6 +9,8 @@
 */
 
 #include "app/MainComponent.h"
+#include "app/PerformanceProbe.h"
+#include "ui/PaintStats.h"
 
 #include "ui/KeyboardSetupComponent.h"
 #include "ui/LightsComponent.h"
@@ -367,11 +369,19 @@ MainComponent::MainComponent()
     });
 
     startTimerHz (refreshRateHz);
+
+    probe = std::make_unique<PerformanceProbe> (engine, *this, [this] (int deck, const juce::File& file)
+    {
+        deckViews[(size_t) deck]->load (file);
+    });
     setSize (1280, 960);
 }
 
 MainComponent::~MainComponent()
 {
+    const auto benchmarked = probe != nullptr && probe->isBenchmark();
+    probe.reset();
+
     // Before anything is saved, since closing it keeps what was being typed.
     lightsWindow.deleteAndZero();
     timecodeWindow.deleteAndZero();
@@ -380,7 +390,8 @@ MainComponent::~MainComponent()
     // what it was gets an empty answer, and the whole point is to reopen it.
     // Everything read here is an atomic or message thread state, so a running
     // audio thread does not make it unsafe.
-    saveSettings();
+    if (! benchmarked)
+        saveSettings();
 
     // Before the engine stops: the window's panel reads the visualiser on a
     // timer, and the visualiser is the engine's. Karaoke reads the decks.
@@ -527,6 +538,8 @@ void MainComponent::loadInitialTracks (const juce::StringArray& paths)
 
 void MainComponent::timerCallback()
 {
+    const paintstats::Scope measured ("main timer", this);
+
     autoMix.tick (juce::Time::getMillisecondCounterHiRes() / 1000.0);
 
     // A key let go of while another window had the keyboard is never reported

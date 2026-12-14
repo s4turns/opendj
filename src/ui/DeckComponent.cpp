@@ -4,6 +4,7 @@
 */
 
 #include "ui/DeckComponent.h"
+#include "ui/PaintStats.h"
 
 #include "library/CoverArt.h"
 #include "ui/BeatGridEditor.h"
@@ -936,6 +937,8 @@ void DeckComponent::finishHotCueRename (bool keep)
 
 void DeckComponent::paint (juce::Graphics& g)
 {
+    const paintstats::Scope measured ("deck", this);
+
     g.setColour (panelColour);
     g.fillRoundedRectangle (getLocalBounds().toFloat(), 6.0f);
 

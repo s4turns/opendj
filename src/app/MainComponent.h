@@ -249,6 +249,10 @@ private:
     class VisualsWindow;
     std::unique_ptr<VisualsWindow> visualsWindow;
 
+    // Measures the running app for #48, when the environment asks. Reset first
+    // in the destructor, before anything it reads is taken apart.
+    std::unique_ptr<class PerformanceProbe> probe;
+
     /** The same, for karaoke lyrics: the singer's screen is rarely this one. */
     class KaraokeWindow;
     std::unique_ptr<KaraokeWindow> karaokeWindow;

@@ -4,6 +4,7 @@
 */
 
 #include "ui/BeatMatchComponent.h"
+#include "ui/PaintStats.h"
 
 #include "ui/WaveformMath.h"
 
@@ -103,6 +104,8 @@ double BeatMatchComponent::halfSpanSeconds() const
 
 void BeatMatchComponent::paint (juce::Graphics& g)
 {
+    const paintstats::Scope measured ("beat strip", this);
+
     g.fillAll (backgroundColour);
 
     auto area = getLocalBounds().reduced (2);

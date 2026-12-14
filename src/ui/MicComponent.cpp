@@ -4,6 +4,7 @@
 */
 
 #include "ui/MicComponent.h"
+#include "ui/PaintStats.h"
 
 #include <cmath>
 
@@ -23,6 +24,8 @@ namespace
 
 void MicComponent::Meter::paint (juce::Graphics& g)
 {
+    const paintstats::Scope measured ("input meter", this);
+
     auto bounds = getLocalBounds().toFloat();
 
     g.setColour (juce::Colours::white.withAlpha (0.08f));

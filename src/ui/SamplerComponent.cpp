@@ -4,6 +4,7 @@
 */
 
 #include "ui/SamplerComponent.h"
+#include "ui/PaintStats.h"
 
 namespace opendj
 {
@@ -21,6 +22,8 @@ namespace
 
 void SamplerComponent::Pad::paint (juce::Graphics& g)
 {
+    const paintstats::Scope measured ("sampler pad", this);
+
     auto bounds = getLocalBounds().toFloat();
 
     const auto fill = playing ? accentColour.withAlpha (0.85f)

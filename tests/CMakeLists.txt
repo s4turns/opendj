@@ -15,6 +15,7 @@ juce_add_console_app(opendj-tests
 target_sources(opendj-tests PRIVATE
     ActionDispatcher_test.cpp
     AudioEngine_test.cpp
+    RealtimeStats_test.cpp
     Broadcast_test.cpp
     RtmpBroadcast_test.cpp
     Visualizer_test.cpp

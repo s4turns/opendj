@@ -408,6 +408,8 @@ target_sources(OpenDJ PRIVATE
     ${OPENDJ_ENGINE_SOURCES}
     src/app/Main.cpp
     src/app/MainComponent.cpp
+    src/app/PerformanceProbe.cpp
+    $<$<PLATFORM_ID:Darwin>:${CMAKE_SOURCE_DIR}/src/ui/WindowLayer_mac.mm>
     src/app/Settings.cpp
     src/ui/BeatMatchComponent.cpp
     src/ui/BrowserComponent.cpp

@@ -4,6 +4,7 @@
 */
 
 #include "ui/WaveformComponent.h"
+#include "ui/PaintStats.h"
 
 #include "ui/HotCueColours.h"
 #include "ui/WaveformMath.h"
@@ -136,6 +137,8 @@ void WaveformComponent::setWindowSeconds (double seconds)
 
 void WaveformComponent::paint (juce::Graphics& g)
 {
+    const paintstats::Scope measured (mode == Mode::scrolling ? "waveform scrolling" : "waveform overview", this);
+
     g.fillAll (backgroundColour);
 
     if (analysis == nullptr || analysis->overview.isEmpty())

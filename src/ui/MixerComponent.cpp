@@ -4,6 +4,7 @@
 */
 
 #include "ui/MixerComponent.h"
+#include "ui/PaintStats.h"
 
 #include <cmath>
 
@@ -318,6 +319,8 @@ void MixerComponent::refresh()
 
 void MixerComponent::paint (juce::Graphics& g)
 {
+    const paintstats::Scope measured ("mixer", this);
+
     g.setColour (panelColour);
     g.fillRoundedRectangle (getLocalBounds().toFloat(), 6.0f);
 
