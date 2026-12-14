@@ -55,6 +55,12 @@ struct RtmpSettings
         the dialog, since a viewer is owed a picture either way. */
     bool liveVideo = false;
 
+    /** The size of the frames pushed in when the video is live: the visuals'
+        own, which are drawn at 1920x1080 whatever the broadcast is. ffmpeg
+        scales them to `videoWidth` x `videoHeight` when the two differ. */
+    int liveVideoWidth = 1920;
+    int liveVideoHeight = 1080;
+
     /** `server` and `streamKey` joined with exactly one slash, which is what
         ffmpeg wants as its output URL. */
     juce::String fullUrl() const;

@@ -414,7 +414,7 @@ void RtmpBroadcaster::openVideoFeeder()
 
     std::lock_guard<std::mutex> lock (videoFeederMutex);
     videoFeeder = std::make_unique<VideoFeeder> (*this, connection,
-                                                 settings.videoWidth, settings.videoHeight, settings.fps);
+                                                 settings.liveVideoWidth, settings.liveVideoHeight, settings.fps);
     videoFeeder->startThread (juce::Thread::Priority::normal);
 }
 

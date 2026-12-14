@@ -206,7 +206,7 @@ juce::StringArray buildFfmpegArguments (const RtmpSettings& settings, double sam
         args.add ("-f"); args.add ("rawvideo");
         args.add ("-pixel_format"); args.add ("rgb24");
         args.add ("-video_size");
-        args.add (juce::String (settings.videoWidth) + "x" + juce::String (settings.videoHeight));
+        args.add (juce::String (settings.liveVideoWidth) + "x" + juce::String (settings.liveVideoHeight));
         args.add ("-framerate"); args.add (juce::String (settings.fps));
         args.add ("-i"); args.add (videoSource);
     }
@@ -299,6 +299,16 @@ juce::StringArray buildFfmpegArguments (const RtmpSettings& settings, double sam
 
     args.add ("-map"); args.add ("0:v");
     args.add ("-map"); args.add ("1:a");
+
+    // The visuals are drawn at one size, and a broadcast may be set to
+    // another, smaller for a slow upload say. ffmpeg scales them on the way
+    // to the encoder, and only when it has to.
+    if (settings.liveVideo
+        && (settings.liveVideoWidth != settings.videoWidth || settings.liveVideoHeight != settings.videoHeight))
+    {
+        args.add ("-vf");
+        args.add ("scale=" + juce::String (settings.videoWidth) + ":" + juce::String (settings.videoHeight));
+    }
 
     args.add ("-c:v"); args.add ("libx264");
     args.add ("-preset"); args.add ("veryfast");

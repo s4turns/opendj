@@ -282,6 +282,37 @@ TEST_CASE ("a broadcast keeps its video track when ffmpeg has no text filter", "
     REQUIRE (args.contains (usable().fullUrl()));
 }
 
+TEST_CASE ("visuals of another size than the broadcast are scaled to it by ffmpeg", "[rtmp]")
+{
+    auto settings = usable();
+    settings.liveVideo = true;
+    settings.liveVideoWidth = 1920;
+    settings.liveVideoHeight = 1080;
+    settings.videoWidth = 1280;
+    settings.videoHeight = 720;
+
+    // The frames come in at the visuals' size and leave at the broadcast's.
+    const auto scaled = opendj::buildFfmpegArguments (settings, 48000.0).joinIntoString (" ");
+    REQUIRE (scaled.contains ("-video_size 1920x1080"));
+    REQUIRE (scaled.contains ("-vf scale=1280:720"));
+
+    // The same size needs nothing in between.
+    settings.videoWidth = 1920;
+    settings.videoHeight = 1080;
+    const auto same = opendj::buildFfmpegArguments (settings, 48000.0).joinIntoString (" ");
+    REQUIRE (same.contains ("-video_size 1920x1080"));
+    REQUIRE_FALSE (same.contains ("-vf"));
+
+    // And the still card is drawn at the broadcast's size to begin with.
+    settings.liveVideo = false;
+    settings.videoWidth = 1280;
+    settings.videoHeight = 720;
+    const auto still = opendj::buildFfmpegArguments (settings, 48000.0).joinIntoString (" ");
+    REQUIRE (still.contains ("s=1280x720"));
+    REQUIRE_FALSE (still.contains ("-vf"));
+    REQUIRE_FALSE (still.contains ("-video_size"));
+}
+
 TEST_CASE ("an option ffmpeg 9 refuses to start with is left out for it", "[rtmp]")
 {
     for (const auto liveVideo : { false, true })
@@ -567,6 +598,11 @@ TEST_CASE ("live frames pushed in reach the receiver as a moving video track",
     settings.audioBitrateKbps = 96;
     settings.liveVideo = true;
 
+    // Pushed at twice the broadcast's size, as the visuals are drawn larger
+    // than a broadcast set small, so the file below shows ffmpeg scaling.
+    settings.liveVideoWidth = 640;
+    settings.liveVideoHeight = 360;
+
     RtmpBroadcaster broadcaster;
     juce::String error;
     const auto started = broadcaster.start (settings, 48000.0, error);
@@ -581,7 +617,7 @@ TEST_CASE ("live frames pushed in reach the receiver as a moving video track",
     // one getting real motion. Frames are pushed at about the right rate
     // rather than dumped at once, since the feeder only keeps the newest and
     // dumping them would test nothing but that.
-    const auto frameBytes = settings.videoWidth * settings.videoHeight * 3;
+    const auto frameBytes = settings.liveVideoWidth * settings.liveVideoHeight * 3;
     std::vector<unsigned char> frame ((size_t) frameBytes);
     juce::AudioBuffer<float> block (2, 1600);   // one thirtieth of a second at 48 kHz
     double phase = 0.0;
@@ -589,16 +625,16 @@ TEST_CASE ("live frames pushed in reach the receiver as a moving video track",
 
     for (int f = 0; f < totalFrames; ++f)
     {
-        const auto barX = (f * settings.videoWidth) / totalFrames;
+        const auto barX = (f * settings.liveVideoWidth) / totalFrames;
 
-        for (int y = 0; y < settings.videoHeight; ++y)
-            for (int x = 0; x < settings.videoWidth; ++x)
+        for (int y = 0; y < settings.liveVideoHeight; ++y)
+            for (int x = 0; x < settings.liveVideoWidth; ++x)
             {
-                auto* px = frame.data() + ((size_t) y * settings.videoWidth + x) * 3;
+                auto* px = frame.data() + ((size_t) y * (size_t) settings.liveVideoWidth + (size_t) x) * 3;
                 const auto onBar = std::abs (x - barX) < 8;
                 px[0] = onBar ? 255 : 20;
                 px[1] = onBar ? 255 : 20;
-                px[2] = onBar ? 255 : (unsigned char) (y * 255 / settings.videoHeight);
+                px[2] = onBar ? 255 : (unsigned char) (y * 255 / settings.liveVideoHeight);
             }
 
         broadcaster.pushVideoFrame (frame.data(), frameBytes);
@@ -682,8 +718,10 @@ TEST_CASE ("live frames pushed in reach the receiver as a moving video track",
 
     const auto first = decode (0.5, decodeEarly);
     const auto second = decode (3.0, decodeLate);
-    REQUIRE (first.getSize() == (size_t) frameBytes);
-    REQUIRE (second.getSize() == (size_t) frameBytes);
+    // Decoded at the broadcast's size, a quarter of what was pushed.
+    const auto sentBytes = (size_t) settings.videoWidth * (size_t) settings.videoHeight * 3;
+    REQUIRE (first.getSize() == sentBytes);
+    REQUIRE (second.getSize() == sentBytes);
 
     size_t differing = 0;
     for (size_t i = 0; i < first.getSize(); ++i)

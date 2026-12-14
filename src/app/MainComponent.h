@@ -160,8 +160,8 @@ private:
     void showVisualsWindow();
     void toggleKaraoke();
 
-    /** Restarts running visuals at the broadcast's size if that changed. */
-    void applyVisualSettings();
+    /** What the visuals start with: always 1920x1080, at the broadcast's
+        frame rate. */
     VisualizerSettings visualSettingsForBroadcast() const;
     juce::Array<juce::File> findPresetFolders() const;
 

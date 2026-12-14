@@ -1648,6 +1648,8 @@ void MainComponent::showRtmpBroadcastSettings()
             // is actually running rather than from a saved preference that
             // could be stale.
             settings.liveVideo = engine.getVisualizer().isRunning();
+            settings.liveVideoWidth = engine.getVisualizer().getFrameWidth();
+            settings.liveVideoHeight = engine.getVisualizer().getFrameHeight();
 
             juce::String error;
 
@@ -1699,7 +1701,6 @@ void MainComponent::showRtmpBroadcastSettings()
                                                 [this] (RtmpSettings updated)
                                                 {
                                                     settings.rtmp = std::move (updated);
-                                                    applyVisualSettings();
                                                 });
     content->setSize (460, 300);
 
@@ -1806,38 +1807,17 @@ void MainComponent::toggleVisuals()
 
 VisualizerSettings MainComponent::visualSettingsForBroadcast() const
 {
-    // Drawn at the broadcast's size and rate, whether or not one is running,
-    // so that starting one later finds frames already the right shape and
-    // the window shows what a viewer would get.
+    // Always full HD, whatever the broadcast is set to: the window is often
+    // a projector, and a broadcast set smaller has ffmpeg scale them down.
+    // At the broadcast's rate, whether or not one is running, so starting
+    // one later finds frames already coming as often as it wants them.
     VisualizerSettings visualSettings;
-    visualSettings.width = settings.rtmp.videoWidth;
-    visualSettings.height = settings.rtmp.videoHeight;
+    visualSettings.width = 1920;
+    visualSettings.height = 1080;
     visualSettings.fps = settings.rtmp.fps;
     visualSettings.presetFolders = findPresetFolders();
     visualSettings.textureFolders = findTextureFolders();
     return visualSettings;
-}
-
-void MainComponent::applyVisualSettings()
-{
-    auto& visualizer = engine.getVisualizer();
-
-    if (! visualizer.isRunning())
-        return;
-
-    if (visualizer.getFrameWidth() == settings.rtmp.videoWidth
-        && visualizer.getFrameHeight() == settings.rtmp.videoHeight)
-        return;
-
-    // The broadcast's size changed under running visuals. Frames of the old
-    // size would be refused by the feeder, and the stream would show the
-    // black it started with for as long as they kept coming, so the visuals
-    // are restarted at the new size, which costs a moment's black in the
-    // window and nothing else.
-    juce::String error;
-
-    if (! visualizer.start (visualSettingsForBroadcast(), error))
-        statusLabel.setText (error, juce::dontSendNotification);
 }
 
 /** Holds the karaoke lyrics. Unlike the visuals there is nothing else to
