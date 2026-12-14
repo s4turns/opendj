@@ -218,7 +218,7 @@ endif()
 # visuals keep being drawn with the panel closed and so a test can measure real
 # pixels on a machine with no display at all. On Linux that context comes from
 # EGL, which is what is looked for here; the visualiser is built only if it is
-# there.
+# there. Windows gets it from WGL and macOS from CGL, both part of the OS.
 option(OPENDJ_ENABLE_VISUALIZER "Build the projectM visualiser" ON)
 
 set(OPENDJ_VISUALIZER_AVAILABLE OFF)
@@ -247,11 +247,17 @@ if(OPENDJ_ENABLE_VISUALIZER)
         else()
             message(STATUS "No OpenGL found: OpenDJ will build without the visualiser")
         endif()
-    else()
-        # The offscreen context is written against EGL and WGL, and nothing has
-        # been written against CGL yet. Said plainly rather than failing to
-        # configure, in the same spirit as the platform table in ROADMAP.md.
-        message(STATUS "The visualiser is not written for macOS yet: building without it")
+    elseif(APPLE)
+        # CGL hands out a context that belongs to no window, and the framework
+        # it lives in is part of the OS. Apple has deprecated OpenGL but still
+        # ships it, with a 4.1 core profile, on Apple Silicon and Intel alike.
+        find_package(OpenGL QUIET COMPONENTS OpenGL)
+
+        if(TARGET OpenGL::GL)
+            set(OPENDJ_VISUALIZER_AVAILABLE ON)
+        else()
+            message(STATUS "No OpenGL found: OpenDJ will build without the visualiser")
+        endif()
     endif()
 endif()
 
@@ -262,8 +268,11 @@ if(OPENDJ_VISUALIZER_AVAILABLE)
     # so licence compatible.
     FetchContent_Declare(projectm
         GIT_REPOSITORY https://github.com/projectM-visualizer/projectm.git
-        GIT_TAG        v4.1.4
-        GIT_SHALLOW    TRUE)
+        GIT_TAG        v4.1.8
+        GIT_SHALLOW    TRUE
+        # Draws into the framebuffer it is called with; see the script.
+        PATCH_COMMAND  ${CMAKE_COMMAND} -P ${CMAKE_SOURCE_DIR}/cmake/PatchProjectM.cmake
+        UPDATE_DISCONNECTED TRUE)
 
     set(BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
     set(ENABLE_PLAYLIST ON CACHE BOOL "" FORCE)
@@ -517,6 +526,8 @@ if(OPENDJ_VISUALIZER_AVAILABLE)
         # binary has no graphics module in it, so both are named here rather
         # than arriving by luck.
         target_link_libraries(OpenDJ PRIVATE GLEW::glew OpenGL::GL gdi32 user32)
+    elseif(APPLE)
+        target_link_libraries(OpenDJ PRIVATE OpenGL::GL)
     else()
         target_link_libraries(OpenDJ PRIVATE OpenGL::EGL OpenGL::GL)
     endif()

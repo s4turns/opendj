@@ -28,7 +28,7 @@ use --arch x86_64 --test to exercise the Intel version on Apple Silicon.
 OpenVINO is disabled unless requested; its libraries must match every requested
 architecture. ONNX Runtime is likewise off unless requested: use the
 onnxruntime-osx-arm64 release, for arm64 only, as recent releases have no
-Intel or universal2 build; its library is copied into the app. The macOS visualizer backend is not implemented yet.
+Intel or universal2 build; its library is copied into the app.
 USAGE
 }
 
@@ -133,7 +133,7 @@ cmake_args=(
     "-DCMAKE_OSX_ARCHITECTURES=$cmake_architectures"
     "-DCMAKE_OSX_DEPLOYMENT_TARGET=$deployment_target"
     "-DFETCHCONTENT_BASE_DIR=$build_dir/_deps"
-    -DOPENDJ_ENABLE_VISUALIZER=OFF
+    -DOPENDJ_ENABLE_VISUALIZER=ON
     -DOPENDJ_BUILD_TESTS=ON
     "-DOPENDJ_ENABLE_METAL=$( [[ $metal -eq 1 ]] && echo ON || echo OFF )"
 )

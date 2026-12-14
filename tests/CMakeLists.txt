@@ -19,6 +19,7 @@ target_sources(opendj-tests PRIVATE
     Broadcast_test.cpp
     RtmpBroadcast_test.cpp
     Visualizer_test.cpp
+    FramePixels_test.cpp
     Mixer_test.cpp
     MasterEffects_test.cpp
     PluginHost_test.cpp
@@ -105,6 +106,8 @@ if(OPENDJ_VISUALIZER_AVAILABLE)
         # binary has no graphics module in it, so both are named here rather
         # than arriving by luck.
         target_link_libraries(opendj-tests PRIVATE GLEW::glew OpenGL::GL gdi32 user32)
+    elseif(APPLE)
+        target_link_libraries(opendj-tests PRIVATE OpenGL::GL)
     else()
         target_link_libraries(opendj-tests PRIVATE OpenGL::EGL OpenGL::GL)
     endif()

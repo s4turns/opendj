@@ -27,6 +27,16 @@
 #include <GL/glew.h>
 #include <GL/wglew.h>
 
+#elif JUCE_MAC
+
+// The OpenGL framework exports every entry point of the core profile itself,
+// so nothing has to be loaded at run time. gl3.h and not gl.h: the old header
+// declares the legacy profile, which has no part in a core context. Apple has
+// marked all of it deprecated since 10.14 and still ships it, on top of Metal.
+#define GL_SILENCE_DEPRECATION 1
+#include <OpenGL/OpenGL.h>
+#include <OpenGL/gl3.h>
+
 #else
 
 // Mesa declares every core entry point past 1.1 in glext.h and libGL exports
@@ -271,6 +281,96 @@ namespace
         HWND window = nullptr;
         HDC deviceContext = nullptr;
         HGLRC context = nullptr;
+    };
+
+   #elif JUCE_MAC
+
+    /** The offscreen OpenGL context, macOS half.
+
+        CGL hands out a context that belongs to no window, as Mesa's
+        surfaceless platform does, and does not mind which thread asks.
+    */
+    class OffscreenGlContext
+    {
+    public:
+        bool create (juce::String& error)
+        {
+            // "3.2 core" is the name of the profile rather than the version:
+            // macOS answers it with the newest core context the machine has,
+            // which is 4.1 on everything recent enough to run this.
+            // Asking for a later profile by name would only rule machines out.
+            const CGLPixelFormatAttribute attributes[] = {
+                kCGLPFAOpenGLProfile, (CGLPixelFormatAttribute) kCGLOGLPVersion_3_2_Core,
+                kCGLPFAColorSize, (CGLPixelFormatAttribute) 24,
+                kCGLPFAAccelerated,
+                // A GPU with no display attached will do: nothing is shown.
+                kCGLPFAAllowOfflineRenderers,
+                (CGLPixelFormatAttribute) 0 };
+
+            CGLPixelFormatObj format = nullptr;
+            GLint numFormats = 0;
+            auto status = CGLChoosePixelFormat (attributes, &format, &numFormats);
+
+            if (status != kCGLNoError || format == nullptr)
+            {
+                error = "No OpenGL pixel format on this Mac can draw the visuals.";
+                return false;
+            }
+
+            status = CGLCreateContext (format, nullptr, &context);
+            CGLDestroyPixelFormat (format);
+
+            if (status != kCGLNoError || context == nullptr)
+            {
+                error = "This Mac would not give out an OpenGL context: "
+                      + juce::String (CGLErrorString (status));
+                context = nullptr;
+                return false;
+            }
+
+            // No drawable at all: everything is drawn into a framebuffer
+            // object, so there is nothing a window would be for.
+            status = CGLSetCurrentContext (context);
+
+            if (status != kCGLNoError)
+            {
+                error = "The offscreen OpenGL context could not be made current: "
+                      + juce::String (CGLErrorString (status));
+                return false;
+            }
+
+            // The profile only promises 3.2, and projectM's shaders are
+            // written against 3.3.
+            GLint major = 0, minor = 0;
+            glGetIntegerv (GL_MAJOR_VERSION, &major);
+            glGetIntegerv (GL_MINOR_VERSION, &minor);
+
+            if (major < 3 || (major == 3 && minor < 3))
+            {
+                error = "This machine's OpenGL is older than the 3.3 the visuals need.";
+                return false;
+            }
+
+            return true;
+        }
+
+        void destroy()
+        {
+            if (context == nullptr)
+                return;
+
+            CGLSetCurrentContext (nullptr);
+            CGLDestroyContext (context);
+            context = nullptr;
+        }
+
+        bool isValid() const noexcept   { return context != nullptr; }
+
+        /** Nothing to pump: there is no window, which is the whole point. */
+        void pumpMessages() {}
+
+    private:
+        CGLContextObj context = nullptr;
     };
 
    #else

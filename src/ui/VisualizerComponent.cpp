@@ -5,6 +5,8 @@
 
 #include "ui/VisualizerComponent.h"
 
+#include "ui/FramePixels.h"
+
 namespace opendj
 {
 
@@ -49,27 +51,7 @@ void VisualizerComponent::timerCallback()
     const auto width = visualizer.getFrameWidth();
     const auto height = visualizer.getFrameHeight();
 
-    if (! frame.isValid() || frame.getWidth() != width || frame.getHeight() != height)
-        frame = juce::Image (juce::Image::RGB, width, height, false);
-
-    // Row by row into the image's own memory, rather than a pixel at a time
-    // through setPixelAt, which would be thirty million calls a second at
-    // 1080p. JUCE's RGB images are three bytes a pixel in BGR order, so the
-    // channels are swapped on the way in.
-    juce::Image::BitmapData bitmap (frame, juce::Image::BitmapData::writeOnly);
-
-    for (int y = 0; y < height; ++y)
-    {
-        const auto* source = rgb.data() + (size_t) y * (size_t) width * 3;
-        auto* destination = bitmap.getLinePointer (y);
-
-        for (int x = 0; x < width; ++x)
-        {
-            destination[x * 3 + 0] = source[x * 3 + 2];
-            destination[x * 3 + 1] = source[x * 3 + 1];
-            destination[x * 3 + 2] = source[x * 3 + 0];
-        }
-    }
+    framepixels::copyRgbFrame (rgb.data(), width, height, frame);
 
     presetName = visualizer.getCurrentPresetName();
     repaint();
