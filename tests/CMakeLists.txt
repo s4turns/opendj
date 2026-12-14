@@ -34,6 +34,7 @@ target_sources(opendj-tests PRIVATE
     Sampler_test.cpp
     Settings_test.cpp
     ${CMAKE_SOURCE_DIR}/src/app/Settings.cpp
+    ${CMAKE_SOURCE_DIR}/src/ui/WaveformComponent.cpp
     SetRecorder_test.cpp
     TrackDecoder_test.cpp
     TrackAnalyser_test.cpp
@@ -51,6 +52,7 @@ target_sources(opendj-tests PRIVATE
     StemModel_test.cpp
     StemQueue_test.cpp
     WaveformMath_test.cpp
+    WaveformComponent_test.cpp
     StemDsp_test.cpp
     Lights_test.cpp
     LinkSession_test.cpp
