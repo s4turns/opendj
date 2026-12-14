@@ -34,7 +34,8 @@ namespace opendj
     the tracks to be analysed. OPENDJ_BENCH_STEMS=<n> then separates the first
     n decks one after another, as a person pressing Stems would, and logs how
     long each took; point XDG_CACHE_HOME somewhere empty for a cold start. The device's actual rate and buffer are logged,
-    since a device can refuse either.
+    since a device can refuse either. A deck that reaches the end of its track
+    is started again from the top, so runs may be longer than the tracks.
 
     Every reading happens here on the message thread. The audio thread only
     writes its histogram. */
@@ -87,6 +88,9 @@ private:
     std::vector<Separation> separations;
 
     double warmUpSeconds = 15.0;
+
+    // How many times a deck reached the end of its track and was started again.
+    int restarts = 0;
 
     JUCE_DECLARE_WEAK_REFERENCEABLE (PerformanceProbe)
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (PerformanceProbe)

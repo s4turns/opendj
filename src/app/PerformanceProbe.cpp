@@ -170,6 +170,25 @@ void PerformanceProbe::timerCallback()
         }
     }
 
+    // A run longer than its tracks starts a finished deck again, as a DJ would
+    // load the next one, rather than needing hour-long files: four of those,
+    // decoded, would fill the memory of a smaller Mac on their own.
+    if (benchmarking && step >= 2)
+    {
+        for (int index = 0; index < AudioEngine::numDecks; ++index)
+        {
+            auto& deck = engine.getDeck (index);
+
+            if (deck.isLoaded() && ! deck.isPlaying()
+                && deck.getPositionSeconds() >= deck.getLengthSeconds() - 0.5)
+            {
+                deck.seekToSeconds (0.0);
+                deck.play();
+                ++restarts;
+            }
+        }
+    }
+
     if (measuringSince < 0.0 && elapsed > warmUpSeconds)
     {
         measuringSince = now;
@@ -259,6 +278,7 @@ void PerformanceProbe::writeLine (const juce::String& phase)
         playing += engine.getDeck (deck).isPlaying() ? 1 : 0;
 
     line->setProperty ("decksPlaying", playing);
+    line->setProperty ("trackRestarts", restarts);
 
     auto& stats = engine.getCallbackStats();
     auto* audio = new juce::DynamicObject();
