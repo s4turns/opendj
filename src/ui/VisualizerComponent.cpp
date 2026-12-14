@@ -6,6 +6,7 @@
 #include "ui/VisualizerComponent.h"
 
 #include "ui/FramePixels.h"
+#include "ui/PaintStats.h"
 
 namespace opendj
 {
@@ -50,6 +51,8 @@ void VisualizerComponent::showNewestFrame()
 
 void VisualizerComponent::paint (juce::Graphics& g)
 {
+    const paintstats::Scope measured ("visuals panel", this);
+
     g.fillAll (juce::Colours::black);
 
     if (! frame.isValid())

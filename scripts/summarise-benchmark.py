@@ -48,7 +48,26 @@ def summarise_run(lines):
         gap99=frames.get('p99'), gap999=frames.get('p999'), gapmax=frames.get('max'),
         scroll=paint.get('waveform scrolling', {}).get('tookMs', {}).get('p50'),
         overview=paint.get('waveform overview', {}).get('tookMs', {}).get('p50'),
-        minutes=f['measuredSeconds'] / 60.0)
+        minutes=f['measuredSeconds'] / 60.0,
+        visuals=summarise_visuals(measuring, f))
+
+
+def summarise_visuals(measuring, f):
+    """What --visuals adds: how fast the visuals were drawn, line by line,
+    how often the window showed one, and the audio they could not take."""
+    if 'visuals' not in f:
+        return None
+    rates = [l['visuals']['framesPerSecondSinceLastLine'] for l in measuring
+             if 'framesPerSecondSinceLastLine' in l.get('visuals', {})]
+    panel = f.get('paint', {}).get('visuals panel', {})
+    return dict(
+        size=f"{f['visuals']['width']}x{f['visuals']['height']}",
+        running=f['visuals']['running'],
+        fps=statistics.mean(rates) if rates else None, slowest=min(rates) if rates else None,
+        shown=panel.get('tookMs', {}).get('count', 0) / f['measuredSeconds'] if f['measuredSeconds'] else 0.0,
+        paint=panel.get('tookMs', {}).get('p50'),
+        dropped=f['visuals']['droppedSamples'],
+        heard=min((l['visuals']['inputPeakDb'] for l in measuring if 'inputPeakDb' in l.get('visuals', {})), default=None))
 
 
 def number(value, digits=2):
@@ -95,6 +114,16 @@ def main():
               f"{statistics.mean(r['memory'] for r in rs):.0f} |")
     print()
     print('Device xruns of -1 mean the device does not report them. Worst run shown for tails.')
+
+    visual = [(key, r) for key in sorted(runs) for r in runs[key] if r['visuals'] is not None]
+    if visual:
+        print()
+        print('| Buffer | Build | Visuals | Drawn frames/s (mean / slowest 10 s) | Shown in the window /s | Window paint P50 ms | Audio not taken (samples) | Quietest 10 s heard, peak dBFS |')
+        print('|---|---|---|---|---|---|---|---|')
+        for (buffer, build), r in visual:
+            v = r['visuals']
+            print(f"| {buffer} | {build} | {v['size'] if v['running'] else 'not running'} | "
+                  f"{number(v['fps'], 1)} / {number(v['slowest'], 1)} | {v['shown']:.1f} | {number(v['paint'])} | {v['dropped']} | {number(v['heard'], 1)} |")
 
 
 if __name__ == '__main__':

@@ -33,7 +33,11 @@ namespace opendj
     Measuring starts after OPENDJ_BENCH_WARMUP seconds (15), long enough for
     the tracks to be analysed. OPENDJ_BENCH_STEMS=<n> then separates the first
     n decks one after another, as a person pressing Stems would, and logs how
-    long each took; point XDG_CACHE_HOME somewhere empty for a cold start. The device's actual rate and buffer are logged,
+    long each took; point XDG_CACHE_HOME somewhere empty for a cold start.
+    OPENDJ_BENCH_VISUALS=1 opens the visuals once the decks play, as the
+    Visuals button would, and logs how fast they are drawn (#60). The master
+    level is then left where it is, since the visuals hear only what the room
+    does: the music is heard. The device's actual rate and buffer are logged,
     since a device can refuse either. A deck that reaches the end of its track
     is started again from the top, so runs may be longer than the tracks.
 
@@ -43,9 +47,11 @@ class PerformanceProbe final : private juce::Timer
 {
 public:
     /** windowContent is any component in the window to describe; loadTrack
-        puts a file on a deck the way the window does. */
+        puts a file on a deck the way the window does, and openVisuals opens
+        the visuals the way its button does. */
     PerformanceProbe (AudioEngine& engineToUse, juce::Component& windowContent,
-                      std::function<void (int deck, const juce::File&)> loadTrack);
+                      std::function<void (int deck, const juce::File&)> loadTrack,
+                      std::function<void()> openVisuals = {});
     ~PerformanceProbe() override;
 
     bool isActive() const noexcept { return logFile != juce::File(); }
@@ -63,6 +69,7 @@ private:
     AudioEngine& engine;
     juce::Component& content;
     std::function<void (int, const juce::File&)> load;
+    std::function<void()> showVisuals;
 
     juce::File logFile;
     juce::File benchFolder;
@@ -91,6 +98,10 @@ private:
 
     // How many times a deck reached the end of its track and was started again.
     int restarts = 0;
+
+    bool visualsWanted = false;
+    juce::int64 lastVisualFrames = 0;
+    double lastVisualFramesAt = 0.0;
 
     JUCE_DECLARE_WEAK_REFERENCEABLE (PerformanceProbe)
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (PerformanceProbe)

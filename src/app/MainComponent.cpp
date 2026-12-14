@@ -376,7 +376,8 @@ MainComponent::MainComponent()
     probe = std::make_unique<PerformanceProbe> (engine, *this, [this] (int deck, const juce::File& file)
     {
         deckViews[(size_t) deck]->load (file);
-    });
+    },
+    [this] { toggleVisuals(); });
     setSize (1280, 960);
 }
 

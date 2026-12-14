@@ -1111,7 +1111,19 @@ void Visualizer::write ([[maybe_unused]] const juce::AudioBuffer<float>& master,
         return;
 
     if (numSamples > 0 && master.getNumChannels() > 0)
+    {
         renderer->writeAudio (master, numSamples);
+
+        // Only ever raised here, and only by this thread, so a load and a
+        // store will do; the reader takes it back to zero.
+        auto peak = 0.0f;
+
+        for (int channel = 0; channel < juce::jmin (2, master.getNumChannels()); ++channel)
+            peak = juce::jmax (peak, master.getMagnitude (channel, 0, numSamples));
+
+        if (peak > inputPeak.load (std::memory_order_relaxed))
+            inputPeak.store (peak, std::memory_order_relaxed);
+    }
 #endif
 }
 

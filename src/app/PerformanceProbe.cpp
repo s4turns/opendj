@@ -75,8 +75,10 @@ namespace
 }
 
 PerformanceProbe::PerformanceProbe (AudioEngine& engineToUse, juce::Component& windowContent,
-                                    std::function<void (int, const juce::File&)> loadTrack)
-    : engine (engineToUse), content (windowContent), load (std::move (loadTrack))
+                                    std::function<void (int, const juce::File&)> loadTrack,
+                                    std::function<void()> openVisuals)
+    : engine (engineToUse), content (windowContent), load (std::move (loadTrack)),
+      showVisuals (std::move (openVisuals))
 {
     const auto path = environment ("OPENDJ_PERF_LOG");
 
@@ -101,6 +103,7 @@ PerformanceProbe::PerformanceProbe (AudioEngine& engineToUse, juce::Component& w
             warmUpSeconds = seconds;
 
         stemsWanted = juce::jlimit (0, (int) AudioEngine::numDecks, environment ("OPENDJ_BENCH_STEMS").getIntValue());
+        visualsWanted = environment ("OPENDJ_BENCH_VISUALS").getIntValue() > 0 && showVisuals != nullptr;
     }
 
     startedAt = nowSeconds();
@@ -127,7 +130,14 @@ void PerformanceProbe::startBenchmark()
         writeLine ("device error: " + error);
 
     auto& mixer = engine.getMixer();
-    mixer.setMasterGain (0.0f);
+
+    // Silent, unless the visuals are being measured: they listen to what the
+    // room hears, after the master level, and with it at zero they hear
+    // nothing and only drift on their own timers. So with them the music is
+    // played out loud.
+    if (! visualsWanted)
+        mixer.setMasterGain (0.0f);
+
     mixer.setCueGain (0.0f);
     mixer.setCrossfaderPosition (0.0f);
 
@@ -168,6 +178,11 @@ void PerformanceProbe::timerCallback()
             if (engine.getDeck (deck).isLoaded())
                 engine.getDeck (deck).play();
         }
+
+        // With music playing, so the visuals have something to answer, and
+        // well before measuring starts, so their shaders are compiled by then.
+        if (visualsWanted && ! engine.getVisualizer().isRunning())
+            showVisuals();
     }
 
     // A run longer than its tracks starts a finished deck again, as a DJ would
@@ -197,6 +212,8 @@ void PerformanceProbe::timerCallback()
         lastCpuAt = now;
         engine.getCallbackStats().enabled.store (true, std::memory_order_relaxed);
         paintstats::enabled = true;
+        lastVisualFrames = engine.getVisualizer().getFramesRendered();
+        lastVisualFramesAt = now;
         writeLine ("measuring");
 
         if (stemsWanted > 0)
@@ -318,6 +335,31 @@ void PerformanceProbe::writeLine (const juce::String& phase)
     line->setProperty ("footprintMB", footprintMegabytes());
 
     line->setProperty ("windowLayer", windowlayer::describe (content));
+
+    if (visualsWanted)
+    {
+        // Frames drawn since the last line, against the rate asked for, and
+        // the audio the visuals could not take: both say whether they keep up.
+        auto& visualizer = engine.getVisualizer();
+        const auto frames = visualizer.getFramesRendered();
+
+        auto* visuals = new juce::DynamicObject();
+        visuals->setProperty ("running", visualizer.isRunning());
+        visuals->setProperty ("width", visualizer.getFrameWidth());
+        visuals->setProperty ("height", visualizer.getFrameHeight());
+        visuals->setProperty ("framesRendered", frames);
+
+        if (now > lastVisualFramesAt && measuringSince >= 0.0)
+            visuals->setProperty ("framesPerSecondSinceLastLine", (double) (frames - lastVisualFrames) / (now - lastVisualFramesAt));
+
+        visuals->setProperty ("droppedSamples", visualizer.getDroppedSamples());
+        visuals->setProperty ("inputPeakDb", juce::Decibels::gainToDecibels (visualizer.takeInputPeak(), -120.0f));
+        visuals->setProperty ("status", visualizer.getStatusMessage());
+        line->setProperty ("visuals", visuals);
+
+        lastVisualFrames = frames;
+        lastVisualFramesAt = now;
+    }
 
     if (stemsWanted > 0)
     {

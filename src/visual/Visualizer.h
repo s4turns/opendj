@@ -107,6 +107,14 @@ public:
         return droppedSamples.load (std::memory_order_relaxed);
     }
 
+    /** The loudest sample handed over since this was last asked, 0 to 1 and
+        more, and starts again from nothing. Says whether the visuals are
+        hearing anything at all: they listen after the master level. */
+    float takeInputPeak() noexcept
+    {
+        return inputPeak.exchange (0.0f, std::memory_order_relaxed);
+    }
+
     /** The newest frame, tightly packed RGB, copied into `destination`, which
         is resized to fit. False before the first frame has been drawn.
 
@@ -164,6 +172,7 @@ private:
     std::atomic<bool> running { false };
     std::atomic<juce::int64> framesRendered { 0 };
     std::atomic<juce::int64> droppedSamples { 0 };
+    std::atomic<float> inputPeak { 0.0f };
 
     int frameWidth = 0;
     int frameHeight = 0;

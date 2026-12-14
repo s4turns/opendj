@@ -20,20 +20,24 @@ Usage: scripts/benchmark-macos.sh --tracks DIR --out DIR [options] APP [APP]
   --warmup N       Seconds played before measuring (default: 30)
   --rounds N       Runs per build and buffer size (default: 3)
   --stems N        Also separate the stems of decks 1..N while playing
+  --visuals        Also open the MilkDrop visuals once the decks play, with
+                   the presets from ~/Library/OpenDJ/presets if there are any.
+                   The music is then heard: the visuals listen after the
+                   master level, so it is not set to zero
   -h, --help       Show this help
 
 APP is an OpenDJ.app bundle. Each run uses the device OpenDJ picks by itself
 (a connected controller's own audio if there is one, otherwise the system's
 default output). Master and headphone levels are set to zero, so nothing is
-heard while every stage still runs. The tracks
-should be at least warm-up plus measured seconds long, or they stop early.
+heard while every stage still runs; with --visuals the master stays up. A deck that reaches the end of its
+track starts again from the top, so the tracks may be shorter than a run.
 Each run gets an empty home folder, so your settings are neither read nor
 changed. Keep the screen unlocked and awake: a locked session gets no audio.
 Summarise with: python3 scripts/summarise-benchmark.py DIR
 USAGE
 }
 
-tracks="" out="" buffers="64 128 256" rate=48000 seconds=300 warmup=30 rounds=3 stems=0
+tracks="" out="" buffers="64 128 256" rate=48000 seconds=300 warmup=30 rounds=3 stems=0 visuals=0
 apps=()
 while (($#)); do
     case "$1" in
@@ -45,6 +49,7 @@ while (($#)); do
         --warmup) warmup="$2"; shift 2 ;;
         --rounds) rounds="$2"; shift 2 ;;
         --stems) stems="$2"; shift 2 ;;
+        --visuals) visuals=1; shift ;;
         -h|--help) usage; exit 0 ;;
         -*) echo "Unknown option: $1" >&2; usage >&2; exit 2 ;;
         *) apps+=("$1"); shift ;;
@@ -103,7 +108,17 @@ for round in $(seq 1 "$rounds"); do
             rm -rf "$home"; mkdir -p "$home"
             status=0
             extra=()
-            if (( stems > 0 )); then extra=(OPENDJ_BENCH_STEMS="$stems"); fi
+            if (( stems > 0 )); then extra+=(OPENDJ_BENCH_STEMS="$stems"); fi
+            if (( visuals )); then
+                extra+=(OPENDJ_BENCH_VISUALS=1)
+                # The empty home has no presets, and projectM's idle one alone
+                # is not what anybody watches. Linked, not copied: a pack is
+                # hundreds of megabytes.
+                if [[ -d "$HOME/Library/OpenDJ/presets" ]]; then
+                    mkdir -p "$home/Library/OpenDJ"
+                    ln -s "$HOME/Library/OpenDJ/presets" "$home/Library/OpenDJ/presets"
+                fi
+            fi
             env CFFIXED_USER_HOME="$home" XDG_CACHE_HOME="$home/.cache" \
                 OPENDJ_PERF_LOG="$out/$name.jsonl" OPENDJ_BENCH_TRACKS="$tracks" \
                 OPENDJ_BENCH_BUFFER="$buffer" OPENDJ_BENCH_RATE="$rate" \
