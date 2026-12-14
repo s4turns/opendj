@@ -62,18 +62,18 @@ TEST_CASE ("callback stats count overruns and late starts against the block's ow
 
     auto start = 1000.0;
 
-    const auto callback = [&] (double took, double gapBefore, int length = block)
+    const auto callback = [&] (double took, double gapBefore, int length)
     {
         start += gapBefore;
         stats->record (start, start + took, length, rate, block);
     };
 
-    callback (500.0, 0.0);              // the first: no interval yet
-    callback (500.0, period);           // on time
-    callback (3000.0, period);          // took longer than its budget
-    callback (500.0, 2.0 * period);     // started late
-    callback (500.0, period, 64);       // a short block, on time after a full one
-    callback (500.0, period / 2.0, 64); // and the next, on time after a short one
+    callback (500.0, 0.0, block);          // the first: no interval yet
+    callback (500.0, period, block);       // on time
+    callback (3000.0, period, block);      // took longer than its budget
+    callback (500.0, 2.0 * period, block); // started late
+    callback (500.0, period, 64);          // a short block, on time after a full one
+    callback (500.0, period / 2.0, 64);    // and the next, on time after a short one
 
     REQUIRE (stats->callbacks.load() == 6);
     REQUIRE (stats->overruns.load() == 1);
