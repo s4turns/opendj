@@ -609,7 +609,9 @@ private:
             if (nextPresetWanted.exchange (false, std::memory_order_relaxed))
                 projectm_playlist_play_next (playlist, true);
 
+            const auto drawingSinceMs = juce::Time::getMillisecondCounterHiRes();
             renderOneFrame();
+            skipPresetIfTooSlow (juce::Time::getMillisecondCounterHiRes() - drawingSinceMs);
 
             // Paced against a running deadline rather than sleeping a fixed
             // interval, so a slow frame is absorbed instead of making every
@@ -671,25 +673,26 @@ private:
 
         projectm_opengl_render_frame (projectM);
 
+        // The picture is asked for now and collected a frame later, from a
+        // buffer the GPU copies it into by itself. Reading it back at once
+        // would mean standing still until the GPU had finished drawing it.
+        // BGRA because that is how a GPU holds it, so the copy is only a copy.
+        glBindFramebuffer (GL_FRAMEBUFFER, framebuffer);
+        glBindBuffer (GL_PIXEL_PACK_BUFFER, readback[(size_t) nextReadback]);
+        glReadPixels (0, 0, settings.width, settings.height,
+                      GL_BGRA, GL_UNSIGNED_INT_8_8_8_8_REV, nullptr);
+
+        nextReadback = 1 - nextReadback;
+
         // Straight into a scratch buffer rather than the one a reader might
         // be copying out of, so a frame is only ever published whole.
-        glReadPixels (0, 0, settings.width, settings.height,
-                      GL_RGB, GL_UNSIGNED_BYTE, scratch.data());
+        const auto collected = readbacksAsked++ > 0 && collectFrame (readback[(size_t) nextReadback]);
 
+        glBindBuffer (GL_PIXEL_PACK_BUFFER, 0);
         glBindFramebuffer (GL_FRAMEBUFFER, 0);
 
-        // OpenGL hands rows back bottom first, and everything downstream --
-        // the panel's image, ffmpeg's raw video -- wants them top first.
-        // Turned over once here rather than in each of those, which would be
-        // two places to get it wrong and one of them a `vflip` filter in a
-        // command line nobody would think to look at.
-        const auto rowBytes = (size_t) settings.width * 3;
-        auto* rows = scratch.data();
-
-        for (int top = 0, bottom = settings.height - 1; top < bottom; ++top, --bottom)
-            std::swap_ranges (rows + (size_t) top * rowBytes,
-                              rows + (size_t) (top + 1) * rowBytes,
-                              rows + (size_t) bottom * rowBytes);
+        if (! collected)
+            return;
 
         if (owner.frameOverlay != nullptr)
             owner.frameOverlay (scratch.data(), settings.width, settings.height);
@@ -706,6 +709,80 @@ private:
         if (owner.frameSink != nullptr)
             owner.frameSink (frames[(size_t) published].data(),
                              (int) frames[(size_t) published].size());
+    }
+
+    /** Unpacks the frame waiting in a pixel buffer into scratch.
+
+        OpenGL hands rows back bottom first, and everything downstream -- the
+        panel's image, ffmpeg's raw video -- wants them top first. Turned over
+        once here rather than in each of those, which would be two places to
+        get it wrong and one of them a `vflip` filter in a command line nobody
+        would think to look at. */
+    bool collectFrame (GLuint buffer)
+    {
+        const auto width = (size_t) settings.width;
+        const auto height = (size_t) settings.height;
+
+        glBindBuffer (GL_PIXEL_PACK_BUFFER, buffer);
+
+        const auto* pixels = static_cast<const unsigned char*> (
+            glMapBufferRange (GL_PIXEL_PACK_BUFFER, 0, (GLsizeiptr) (width * height * 4), GL_MAP_READ_BIT));
+
+        if (pixels == nullptr)
+            return false;
+
+        for (size_t y = 0; y < height; ++y)
+        {
+            const auto* source = pixels + (height - 1 - y) * width * 4;
+            auto* destination = scratch.data() + y * width * 3;
+
+            for (size_t x = 0; x < width; ++x)
+            {
+                destination[x * 3 + 0] = source[x * 4 + 2];
+                destination[x * 3 + 1] = source[x * 4 + 1];
+                destination[x * 3 + 2] = source[x * 4 + 0];
+            }
+        }
+
+        // False means the buffer was lost while it was mapped, a display
+        // changing mode say, and what was read is not to be trusted.
+        return glUnmapBuffer (GL_PIXEL_PACK_BUFFER) == GL_TRUE;
+    }
+
+    /** Moves on from a preset this machine cannot keep up with. The big packs
+        hold a few that take a tenth of a second a frame, and those are no
+        fun in the window and worse in a broadcast. */
+    void skipPresetIfTooSlow (double frameMs)
+    {
+        if (! settings.skipSlowPresets || projectm_playlist_size (playlist) < 2)
+            return;
+
+        const auto now = juce::Time::getMillisecondCounterHiRes();
+
+        // Two presets are drawn at once while one blends into the next, and
+        // the first frames compile shaders, so those are not held against it.
+        if (now - presetStartedMs < presetSettlesMs)
+        {
+            averageFrameMs = frameMs;
+            slowSinceMs = now;
+            return;
+        }
+
+        averageFrameMs += (frameMs - averageFrameMs) * 0.1;
+
+        if (averageFrameMs < juce::jmax (slowestFrameMs, 2000.0 / juce::jmax (1, settings.fps)))
+        {
+            slowSinceMs = now;
+            slowPresetsInARow = 0;
+        }
+        else if (now - slowSinceMs > 3000.0 && slowPresetsInARow < 3)
+        {
+            // Three in a row is the machine being busy, not the presets, and
+            // changing every few seconds would only make that worse.
+            ++slowPresetsInARow;
+            slowSinceMs = now;
+            projectm_playlist_play_next (playlist, true);
+        }
     }
 
     /** Hands the finished frame to the readers, and says which of the two
@@ -783,6 +860,17 @@ private:
         }
 
         glBindFramebuffer (GL_FRAMEBUFFER, 0);
+
+        glGenBuffers ((GLsizei) readback.size(), readback.data());
+
+        for (const auto buffer : readback)
+        {
+            glBindBuffer (GL_PIXEL_PACK_BUFFER, buffer);
+            glBufferData (GL_PIXEL_PACK_BUFFER, (GLsizeiptr) settings.width * settings.height * 4,
+                          nullptr, GL_STREAM_READ);
+        }
+
+        glBindBuffer (GL_PIXEL_PACK_BUFFER, 0);
         return true;
     }
 
@@ -794,6 +882,7 @@ private:
         // everything it touches is guarded.
         if (glContext.isValid())
         {
+            if (readback[0] != 0)    glDeleteBuffers ((GLsizei) readback.size(), readback.data());
             if (framebuffer != 0)    glDeleteFramebuffers (1, &framebuffer);
             if (depthBuffer != 0)    glDeleteRenderbuffers (1, &depthBuffer);
             if (colourTexture != 0)  glDeleteTextures (1, &colourTexture);
@@ -802,6 +891,7 @@ private:
         glContext.destroy();
 
         framebuffer = depthBuffer = colourTexture = 0;
+        readback = {};
     }
 
     //==========================================================================
@@ -819,6 +909,10 @@ private:
         projectm_set_fps (projectM, settings.fps);
         projectm_set_preset_duration (projectM, settings.presetDurationSeconds);
         projectm_set_beat_sensitivity (projectM, settings.beatSensitivity);
+
+        // The grid the picture is warped over. projectM's own 32x24 shows as
+        // straight edges in what should be a smooth swirl at these sizes.
+        projectm_set_mesh_size (projectM, (size_t) settings.meshWidth, (size_t) settings.meshHeight);
 
         playlist = projectm_playlist_create (projectM);
 
@@ -838,9 +932,12 @@ private:
         // No presets anywhere is deliberately not an error: projectM has an
         // idle preset built in, and drawing that is far better than refusing
         // to show anything because nobody has downloaded a pack yet.
+        // Duplicates are allowed because looking for them compares every file
+        // with every one before it, which is seconds of nothing happening with
+        // a big library, and two folders never hold the same path.
         for (const auto& folder : settings.presetFolders)
             if (folder.isDirectory())
-                projectm_playlist_add_path (playlist, folder.getFullPathName().toRawUTF8(), true, false);
+                projectm_playlist_add_path (playlist, folder.getFullPathName().toRawUTF8(), true, true);
 
         if (projectm_playlist_size (playlist) > 0)
             projectm_playlist_play_next (playlist, true);
@@ -886,6 +983,7 @@ private:
     static void presetSwitched (bool, unsigned int index, void* userData)
     {
         auto* self = static_cast<Renderer*> (userData);
+        self->presetStartedMs = juce::Time::getMillisecondCounterHiRes();
 
         if (auto* name = projectm_playlist_item (self->playlist, index))
         {
@@ -917,6 +1015,16 @@ private:
 
     OffscreenGlContext glContext;
     GLuint framebuffer = 0, colourTexture = 0, depthBuffer = 0;
+
+    // One being filled by the GPU while the other is read.
+    std::array<GLuint, 2> readback {};
+    int nextReadback = 0;
+    juce::int64 readbacksAsked = 0;
+
+    static constexpr double presetSettlesMs = 5000.0;
+    static constexpr double slowestFrameMs = 40.0;
+    double presetStartedMs = 0.0, slowSinceMs = 0.0, averageFrameMs = 0.0;
+    int slowPresetsInARow = 0;
 
     projectm_handle projectM = nullptr;
     projectm_playlist_handle playlist = nullptr;

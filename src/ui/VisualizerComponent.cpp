@@ -15,18 +15,9 @@ VisualizerComponent::VisualizerComponent (Visualizer& visualizerToUse)
 {
     setOpaque (true);
     setMouseCursor (juce::MouseCursor::PointingHandCursor);
-
-    // A little faster than the visuals are drawn, so a frame is never shown
-    // late by a whole tick of this timer on top of its own.
-    startTimerHz (40);
 }
 
-VisualizerComponent::~VisualizerComponent()
-{
-    stopTimer();
-}
-
-void VisualizerComponent::timerCallback()
+void VisualizerComponent::showNewestFrame()
 {
     // Only fetched when there is something new: a copy of a frame is not
     // free, and the counter says whether one has been drawn since.
@@ -75,7 +66,7 @@ void VisualizerComponent::paint (juce::Graphics& g)
     // black on whichever axis has room to spare. The window is whatever
     // shape the person made it; the broadcast is 16:9 regardless.
     g.drawImage (frame, getLocalBounds().toFloat(),
-                 juce::RectanglePlacement::centred | juce::RectanglePlacement::onlyReduceInSize);
+                 juce::RectanglePlacement::centred);
 
     if (presetName.isNotEmpty())
     {

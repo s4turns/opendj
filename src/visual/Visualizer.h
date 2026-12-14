@@ -33,6 +33,14 @@ struct VisualizerSettings
     /** How readily projectM decides a beat happened. Its own default is 1. */
     float beatSensitivity = 1.0f;
 
+    /** How fine a grid the picture is warped over. */
+    int meshWidth = 64;
+    int meshHeight = 48;
+
+    /** Whether to move on from a preset that cannot be drawn at anything like
+        `fps` on this machine. */
+    bool skipSlowPresets = true;
+
     /** Where the `.milk` presets are, searched recursively. Nothing found
         anywhere is not an error: projectM has an idle preset built in, and
         drawing that beats refusing to start. */
