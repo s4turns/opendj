@@ -17,6 +17,9 @@ Usage: scripts/build-macos.sh [options]
   --openvino DIR                Enable stems using DIR/OpenVINOConfig.cmake
   --onnxruntime DIR             Enable stems on the Apple GPU through Core ML, using
                                 an unpacked onnxruntime-osx-* release in DIR
+  --metal                       Draw the window through JUCE's Metal layer
+                                (OPENDJ_ENABLE_METAL), built in its own folder
+                                ending -metal so both can be compared
   -h, --help                    Show this help
 
 Builds and fetched dependencies stay under build-macos/<arch>/<configuration>.
@@ -45,6 +48,7 @@ jobs=""
 deployment_target="${MACOSX_DEPLOYMENT_TARGET:-12.6}"
 openvino_dir=""
 onnxruntime_dir=""
+metal=0
 run_args=()
 
 while [[ $# -gt 0 ]]; do
@@ -60,6 +64,7 @@ while [[ $# -gt 0 ]]; do
         --deployment-target) require_value "$@"; deployment_target="$2"; shift 2 ;;
         --openvino) require_value "$@"; openvino_dir="$2"; shift 2 ;;
         --onnxruntime) require_value "$@"; onnxruntime_dir="$2"; shift 2 ;;
+        --metal) metal=1; shift ;;
         -h|--help) usage; exit 0 ;;
         *) fail "Unknown option: $1. See --help." ;;
     esac
@@ -114,6 +119,9 @@ if [[ $do_run -eq 1 || $do_test -eq 1 ]]; then
 fi
 
 build_dir="$repo_root/build-macos/$architecture/$config"
+if [[ $metal -eq 1 ]]; then
+    build_dir+="-metal"
+fi
 jobs="${jobs:-$(sysctl -n hw.logicalcpu)}"
 
 cmake_args=(
@@ -127,6 +135,7 @@ cmake_args=(
     "-DFETCHCONTENT_BASE_DIR=$build_dir/_deps"
     -DOPENDJ_ENABLE_VISUALIZER=OFF
     -DOPENDJ_BUILD_TESTS=ON
+    "-DOPENDJ_ENABLE_METAL=$( [[ $metal -eq 1 ]] && echo ON || echo OFF )"
 )
 
 # The SDK's SQLite supports both architectures. A Homebrew ARM-only library

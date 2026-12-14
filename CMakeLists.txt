@@ -438,6 +438,22 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     target_link_options(OpenDJ PRIVATE "LINKER:--as-needed")
 endif()
 
+# On a Mac, JUCE can draw the window through a CAMetalLayer of its own rather
+# than the layer AppKit gives a view. Measured for #48, the difference is not
+# the GPU but what gets painted: AppKit hands a view one rectangle, the union
+# of everything that changed, so two waveforms and the meters between them
+# repainted every button across the top of the window, every frame. JUCE's
+# Metal layer paints each changed rectangle by itself into a bitmap it keeps,
+# and copies that to the screen from a Metal thread without the message thread
+# waiting for it. Nothing new to link: JUCE already links Metal weakly, and
+# falls back to the ordinary layer on a Mac where no Metal device is found.
+option(OPENDJ_ENABLE_METAL "On macOS, draw the window through JUCE's Metal layer" OFF)
+
+if(APPLE AND OPENDJ_ENABLE_METAL)
+    target_compile_definitions(OpenDJ PRIVATE JUCE_COREGRAPHICS_RENDER_WITH_MULTIPLE_PAINT_CALLS=1)
+    message(STATUS "The window will be drawn through JUCE's Metal layer")
+endif()
+
 # HTTPS for the Internet Archive tab. On Linux that is libcurl, loaded the
 # first time it is wanted, so OpenDJ still starts on a system without it and
 # only that tab says so. --as-needed keeps the linker from making it a hard

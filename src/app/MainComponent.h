@@ -253,6 +253,11 @@ private:
     // in the destructor, before anything it reads is taken apart.
     std::unique_ptr<class PerformanceProbe> probe;
 
+    // What moves with the music, redrawn on the display's refresh (#48).
+    void refreshMotion (double timestampSeconds);
+    std::unique_ptr<juce::VBlankAttachment> motion;
+    double lastMotionSeconds = 0.0;
+
     /** The same, for karaoke lyrics: the singer's screen is rarely this one. */
     class KaraokeWindow;
     std::unique_ptr<KaraokeWindow> karaokeWindow;

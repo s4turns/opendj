@@ -11,6 +11,7 @@
 #include "app/MainComponent.h"
 #include "app/PerformanceProbe.h"
 #include "ui/PaintStats.h"
+#include "ui/WindowLayer.h"
 
 #include "ui/KeyboardSetupComponent.h"
 #include "ui/LightsComponent.h"
@@ -370,6 +371,8 @@ MainComponent::MainComponent()
 
     startTimerHz (refreshRateHz);
 
+    motion = std::make_unique<juce::VBlankAttachment> (this, [this] (double timestamp) { refreshMotion (timestamp); });
+
     probe = std::make_unique<PerformanceProbe> (engine, *this, [this] (int deck, const juce::File& file)
     {
         deckViews[(size_t) deck]->load (file);
@@ -379,6 +382,8 @@ MainComponent::MainComponent()
 
 MainComponent::~MainComponent()
 {
+    motion.reset();
+
     const auto benchmarked = probe != nullptr && probe->isBenchmark();
     probe.reset();
 
@@ -534,6 +539,29 @@ void MainComponent::loadInitialTracks (const juce::StringArray& paths)
         if (const juce::File file (path.unquoted()); file.existsAsFile())
             deckViews[(size_t) deckIndex++]->load (file);
     }
+}
+
+void MainComponent::refreshMotion (double timestampSeconds)
+{
+    // Only where the window is drawn through JUCE's Metal layer, and the
+    // thirty times a second of the timer otherwise: see WindowLayer.h.
+    if (! windowlayer::isMetal (*this))
+        return;
+
+    // At most about sixty times a second, which is what issue #48 asks for:
+    // a 120 Hz display would otherwise double the drawing for frames few
+    // people can tell apart. Every other refresh there; every one at 60 Hz.
+    if (timestampSeconds - lastMotionSeconds < 0.012)
+        return;
+
+    lastMotionSeconds = timestampSeconds;
+
+    const paintstats::Scope measured ("motion", this);
+
+    for (auto& view : deckViews)
+        view->refreshMotion();
+
+    beatStrip->refresh();
 }
 
 void MainComponent::timerCallback()

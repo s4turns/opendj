@@ -609,6 +609,17 @@ void DeckComponent::loadCover()
     });
 }
 
+void DeckComponent::refreshMotion()
+{
+    // Before refresh() has seen the deck's analysis, nothing is drawn from it.
+    platter.refresh (shownAnalysis);
+
+    const auto length = deck.getLengthSeconds();
+    const auto position = deck.getPositionSeconds();
+    scrollingWave.setPosition (position, length);
+    overviewWave.setPosition (position, length);
+}
+
 void DeckComponent::refresh()
 {
     const auto loading = engine.isDeckLoading (index);
@@ -629,9 +640,7 @@ void DeckComponent::refresh()
         loadCover();
     }
 
-    platter.refresh (shownAnalysis);
-    scrollingWave.setPosition (position, length);
-    overviewWave.setPosition (position, length);
+    refreshMotion();
     scrollingWave.setCuePoint (deck.getCueSeconds());
     overviewWave.setCuePoint (deck.getCueSeconds());
 
