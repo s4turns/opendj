@@ -530,12 +530,22 @@ private:
 
     void feedAudioToProjectM()
     {
+        // projectM keeps only its newest few hundred samples and writes each
+        // one it is given over the oldest, so anything older than those is
+        // let go unread. Taking no more than that a frame instead, as this
+        // once did, left the FIFO filling faster than it emptied: within half
+        // a second it was full, every new block was dropped at the door, and
+        // the visuals were drawn from the music of a third of a second before.
         const auto wanted = (int) projectm_pcm_get_max_samples();
-        const auto available = juce::jmin (wanted, fifo.getNumReady());
+        const auto ready = fifo.getNumReady();
 
-        if (available <= 0)
+        if (ready <= 0)
             return;
 
+        if (ready > wanted)
+            fifo.finishedRead (ready - wanted);
+
+        const auto available = juce::jmin (wanted, ready);
         const auto scope = fifo.read (available);
         pcm.resize ((size_t) available * 2);
 
