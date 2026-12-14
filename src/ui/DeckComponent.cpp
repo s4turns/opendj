@@ -748,8 +748,15 @@ void DeckComponent::refresh()
         && std::abs (stemControls.fxAmount.getValue() - deck.getStemFxAmount()) > 1.0e-4)
         stemControls.fxAmount.setValue (deck.getStemFxAmount(), juce::dontSendNotification);
 
-    stemControls.separate.setEnabled (deck.isLoaded() && ! haveStems && ! separating
-                                      && engine.getStemSeparator().isAvailable());
+    if (const auto now = juce::Time::getMillisecondCounter();
+        ! separatorChecked || now - separatorCheckedAt >= 2000)
+    {
+        separatorAvailable = engine.getStemSeparator().isAvailable();
+        separatorCheckedAt = now;
+        separatorChecked = true;
+    }
+
+    stemControls.separate.setEnabled (deck.isLoaded() && ! haveStems && ! separating && separatorAvailable);
     stemControls.separate.setButtonText (separating
         ? juce::String (juce::roundToInt (engine.getSeparationProgress (index) * 100.0f)) + "%"
         : (haveStems ? juce::String ("Stems on") : juce::String ("Stems")));

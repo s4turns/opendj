@@ -259,6 +259,13 @@ private:
     bool wasLoading = false;
     bool dragHovering = false;
 
+    /** Whether a stem separator is installed, asked of the disk at most every
+        couple of seconds rather than on every frame: the answer is a handful
+        of file lookups, and it changes only when somebody installs a model. */
+    bool separatorAvailable = false;
+    juce::uint32 separatorCheckedAt = 0;
+    bool separatorChecked = false;
+
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (DeckComponent)
 };
 
