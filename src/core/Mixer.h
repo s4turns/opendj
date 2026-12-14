@@ -6,6 +6,7 @@
 #pragma once
 
 #include "core/MasterEffects.h"
+#include "core/WiredDelayLine.h"
 
 #include <juce_dsp/juce_dsp.h>
 
@@ -177,7 +178,7 @@ private:
         // The echo. Its length is smoothed rather than stepped, so changing the
         // beat division sweeps the repeats the way a tape delay does instead of
         // clicking, which is an effect in its own right and the one DJs expect.
-        juce::dsp::DelayLine<float, juce::dsp::DelayLineInterpolationTypes::Linear> echo { 1 };
+        WiredDelayLine<juce::dsp::DelayLineInterpolationTypes::Linear> echo;
         juce::SmoothedValue<float> echoDelaySamples;
         juce::SmoothedValue<float> echoWet, echoFeedback, echoOutAmount;
 

@@ -435,7 +435,12 @@ void MasterEffects::Slot::prepare (const juce::dsp::ProcessSpec& spec)
     gateGain.reset (spec.sampleRate, gateEdgeSeconds);
     gateGain.setCurrentAndTargetValue (1.0f);
 
-    stutterRing.setSize (2, juce::jmax (64, (int) (maxEchoSeconds * spec.sampleRate)), false, true, false);
+    {
+        const auto ringLength = juce::jmax (64, (int) (maxEchoSeconds * spec.sampleRate));
+        stutterMemory.allocate (2 * (size_t) ringLength);
+        float* channels[] { stutterMemory.data(), stutterMemory.data() + ringLength };
+        stutterRing.setDataToReferTo (channels, 2, ringLength);
+    }
 
     typeGain.reset (spec.sampleRate, typeFadeSeconds);
     typeGain.setCurrentAndTargetValue (1.0f);
