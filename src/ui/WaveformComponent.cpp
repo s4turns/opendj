@@ -233,6 +233,11 @@ void WaveformComponent::drawColumns (juce::Graphics& g, const ColumnImages& imag
     // Mac do, costs a millisecond a waveform for an identical result.
     g.setImageResamplingQuality (juce::Graphics::lowResamplingQuality);
 
+    // An image is drawn at the opacity of the colour last set. In the
+    // scrolling view that was a beat line's, translucent and brighter for a
+    // bar, so the waveform dimmed and lit up with whichever was last on screen.
+    g.setOpacity (1.0f);
+
     const auto right = offset + images.normal.getWidth();
     const auto height = images.normal.getHeight();
     playedEnd = juce::jlimit (offset, right, playedEnd);

@@ -231,6 +231,73 @@ TEST_CASE ("the scrolling waveform drawn from its images looks as it did drawn a
     }
 }
 
+TEST_CASE ("the scrolling waveform is drawn at full strength over the beat grid", "[waveform]")
+{
+    juce::ScopedJuceInitialiser_GUI gui;
+
+    // An image is drawn at the opacity of the colour last set, and the beat
+    // lines just before it are translucent, a bar line less so than a beat.
+    // The waveform went dim and bright with whichever came last on screen,
+    // a flicker on every beat while the track played.
+    auto withGrid = std::make_shared<TrackAnalysis> (*makeAnalysis());
+    withGrid->bpm = 120.0;
+    withGrid->firstBeatSeconds = 0.125;
+
+    constexpr int width = 768, height = 80;
+    constexpr double perPixel = 6.0 / width;
+
+    WaveformComponent view (WaveformComponent::Mode::scrolling);
+    view.setBounds (0, 0, width, height);
+    view.setWindowSeconds (3.0);
+    view.setAnalysis (withGrid);
+
+    const auto check = [&] (double position)
+    {
+        view.setPosition (position, trackLength);
+
+        const auto drawn = render ([&] (juce::Graphics& g) { view.paintEntireComponent (g, false); },
+                                   width, height, 1.0f);
+
+        const auto expected = render ([&] (juce::Graphics& g)
+        {
+            g.fillAll (juce::Colour (backgroundColour));
+
+            const auto start = position - 3.0;
+            const auto period = withGrid->secondsPerBeat();
+
+            for (auto beat = std::floor ((start - withGrid->firstBeatSeconds) / period); ; beat += 1.0)
+            {
+                const auto beatSeconds = withGrid->firstBeatSeconds + beat * period;
+
+                if (beatSeconds > start + 6.0)
+                    break;
+
+                if (beatSeconds < start)
+                    continue;
+
+                const auto isBarLine = std::abs (std::fmod (beat, 4.0)) < 0.001;
+                g.setColour (juce::Colour (isBarLine ? 0x90ffffffu : 0x40ffffffu));
+                g.fillRect (static_cast<float> ((beatSeconds - start) / perPixel), 0.0f,
+                            isBarLine ? 2.0f : 1.0f, (float) height);
+            }
+
+            drawColumnsTheOldWay (g, withGrid->detail, withGrid->sampleRate, width, (float) height,
+                                  start, perPixel, position, 0.0f, false);
+
+            g.setColour (juce::Colours::white);
+            g.fillRect (width * 0.5f - 1.0f, 0.0f, 2.0f, (float) height);
+        }, width, height, 1.0f);
+
+        INFO ("position " << position);
+        REQUIRE (largestDifference (drawn, expected) <= 2);
+    };
+
+    // A beat apart and then some, so a bar line and a plain beat each take
+    // their turn as the last line on screen.
+    for (int column = 1000; column < 1400; column += 16)
+        check (column * perPixel);
+}
+
 TEST_CASE ("the scrolling waveform is not drawn again while it stays on its images", "[waveform]")
 {
     juce::ScopedJuceInitialiser_GUI gui;
