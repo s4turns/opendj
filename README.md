@@ -593,16 +593,16 @@ files, with SHA-256 checksums, in `dist/`. For a release, the Mac images are mad
 package by the **package-fedora** workflow on GitHub: started by hand from the Actions tab, it
 builds the RPM in a Fedora container, then installs it in a clean one and checks that it starts.
 
-A release goes out for every system or not at all. Before tagging one, build all four packages
-from the commit to be tagged; each script runs the tests and packs nothing if one fails. Publish
-the release once every file is there. GitHub also builds and tests every push on Windows, macOS,
-Fedora and Debian, so a problem on any of them should show long before that.
+A release comes from `main`, and goes out for every system or not at all. Before tagging one,
+build all four packages from the commit to be tagged; each script runs the tests and packs nothing
+if one fails. Publish the release once every file is there. GitHub also builds and tests every push
+on Windows, macOS, Fedora and Debian, so a problem on any of them should show long before that.
 
 Nobody needs a machine of each kind for that. The **package-windows**, **package-macos** and
 **package-fedora** workflows make the files on GitHub's, then unpack or install each one and check
-that it starts. On [GitHub](https://github.com/s4turns/opendj/actions), choose one, then **Run workflow**, and give the
-branch, tag or commit to build; the files are at the foot of the finished run. Starting one there
-takes write access. Anyone else can fork the repository, with all of its branches, turn Actions on
+that it starts. On [GitHub](https://github.com/s4turns/opendj/actions), choose one, then **Run workflow**. They build
+`main`, or a tag or commit that is already on it, and refuse anything else; the files are at the
+foot of the finished run. Starting one there takes write access. Anyone else can fork the repository, with all of its branches, turn Actions on
 in the fork, and run them there.
 
 ## Building

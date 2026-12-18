@@ -7,8 +7,8 @@ on:
   workflow_dispatch:
     inputs:
       ref:
-        description: Branch, tag or commit to build
-        default: testing
+        description: Tag or commit to build, which must be on main
+        default: main
         required: true
 
 permissions:
@@ -21,7 +21,30 @@ env:
   OPENVINO_SHA256: 4b26374eb342c3e0e4488b230cf8a16b6327e22b1ef12e45e5533cead06a66e3
 
 jobs:
+  # A release comes from main only. Anything else stops here, before a build.
+  # The build gets the commit checked here, not the name, which could move on.
+  on-main:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      sha: ${{ steps.check.outputs.sha }}
+    steps:
+      - name: The commit is on main
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REF: ${{ inputs.ref }}
+        run: |
+          sha=$(gh api "repos/$GITHUB_REPOSITORY/commits/$REF" --jq .sha)
+          where=$(gh api "repos/$GITHUB_REPOSITORY/compare/main...$sha" --jq .status)
+          if [ "$where" != identical ] && [ "$where" != behind ]; then
+            echo "::error::$REF ($sha) is not on main. Releases are built from main only, so merge it first."
+            exit 1
+          fi
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+
   zip:
+    needs: on-main
     # Named rather than windows-latest, which moves to a new Visual Studio when
     # GitHub says so.
     runs-on: windows-2022
@@ -32,7 +55,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ inputs.ref }}
+          ref: ${{ needs.on-main.outputs.sha }}
 
       # build.ps1 takes OpenVINO from where this says. Without it the build
       # goes ahead and simply has no stems.
