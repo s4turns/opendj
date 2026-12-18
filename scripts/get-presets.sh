@@ -4,6 +4,7 @@
 # visualiser.
 #
 #   scripts/get-presets.sh              install into ~/.local/share/opendj
+#                                       (~/Library/OpenDJ on macOS)
 #   scripts/get-presets.sh --system     install into /usr/local/share/opendj
 #   scripts/get-presets.sh --list       show the packs and their sizes
 #
@@ -25,6 +26,8 @@ set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 prefix="${HOME}/.local/share/opendj"
+# The macOS app keeps its data here instead; see MainComponent::findDataFolders.
+[[ "$(uname -s)" != Darwin ]] || prefix="${HOME}/Library/OpenDJ"
 do_list=0
 use_sudo=""
 
@@ -33,7 +36,7 @@ while [[ $# -gt 0 ]]; do
         --system) prefix="/usr/local/share/opendj"; shift ;;
         --list)   do_list=1; shift ;;
         --prefix) prefix="$2"; shift 2 ;;
-        -h|--help) sed -n '3,25p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        -h|--help) sed -n '3,26p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
         *) echo "Unknown option: $1" >&2; exit 1 ;;
     esac
 done

@@ -4,6 +4,7 @@
 */
 
 #include "ui/PlatterComponent.h"
+#include "ui/PaintStats.h"
 
 #include "ui/AngleMath.h"
 
@@ -98,6 +99,8 @@ void PlatterComponent::setCover (const juce::Image& image)
 
 void PlatterComponent::paint (juce::Graphics& g)
 {
+    const paintstats::Scope measured ("platter", this);
+
     const auto centre = platterCentre();
     const auto radius = platterRadius();
 

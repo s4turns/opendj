@@ -90,7 +90,6 @@ that was listed after it except video.
 | Arch | `scripts/build.sh` knows the Arch packages but has never been run there |
 | macOS hardware coverage | Apple Silicon builds, tests and opens with CoreAudio. The DJ-202 works in its Generic USB mode, MIDI and audio both. Intel hardware still needs checking; see Platforms below |
 | Video (#8) | Designed in "Video and karaoke" below. Next is `PictureOutput`, which puts karaoke in the broadcast too, then measuring the MJPEG conversion before any video is played |
-| The visualiser on macOS | Linux and Windows have an offscreen context, from EGL and WGL. macOS needs the CGL equivalent, and nothing there has been tried at all |
 | RTMP against a real YouTube or Twitch account | Verified so far only against ffmpeg's own loopback RTMP listener; the handshake has never reached an actual platform |
 
 ## Compared with VirtualDJ
@@ -701,8 +700,7 @@ waited for.
 a window is open, so the next piece is a `PictureOutput`: a thread of its own that asks each source
 for its picture at its deck's position, blends them by how much each deck is heard, and hands the
 result to the windows and to `RtmpBroadcaster::pushVideoFrame`, at the broadcast's size. MilkDrop
-becomes one more source. That also gives macOS a picture for its broadcast, where the visualiser
-has no context yet.
+becomes one more source.
 
 **How video is decoded.**
 
@@ -773,8 +771,8 @@ for, as large as the window allows, without smoothing.
 **The picture was black on macOS** at first, while the decoding was right. The image was written
 a byte at a time as three-byte RGB, and macOS keeps an RGB image with a fourth byte, which stayed
 zero and made every pixel transparent. Writing through `BitmapData::setPixelColour` fixed it.
-`VisualizerComponent` writes its frames the same way and will show the same black when macOS gets
-visuals.
+`VisualizerComponent` had the same black on macOS, and now writes its frames into an ARGB image, which
+is laid out the same on every system.
 
 `scripts/make-karaoke.py` writes a `.cdg` from timed lines of text, lit a word at a time, to try
 it without a disc. FFmpeg decodes its files, which is a second check on the format.

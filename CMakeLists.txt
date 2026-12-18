@@ -218,7 +218,7 @@ endif()
 # visuals keep being drawn with the panel closed and so a test can measure real
 # pixels on a machine with no display at all. On Linux that context comes from
 # EGL, which is what is looked for here; the visualiser is built only if it is
-# there.
+# there. Windows gets it from WGL and macOS from CGL, both part of the OS.
 option(OPENDJ_ENABLE_VISUALIZER "Build the projectM visualiser" ON)
 
 set(OPENDJ_VISUALIZER_AVAILABLE OFF)
@@ -247,11 +247,17 @@ if(OPENDJ_ENABLE_VISUALIZER)
         else()
             message(STATUS "No OpenGL found: OpenDJ will build without the visualiser")
         endif()
-    else()
-        # The offscreen context is written against EGL and WGL, and nothing has
-        # been written against CGL yet. Said plainly rather than failing to
-        # configure, in the same spirit as the platform table in ROADMAP.md.
-        message(STATUS "The visualiser is not written for macOS yet: building without it")
+    elseif(APPLE)
+        # CGL hands out a context that belongs to no window, and the framework
+        # it lives in is part of the OS. Apple has deprecated OpenGL but still
+        # ships it, with a 4.1 core profile, on Apple Silicon and Intel alike.
+        find_package(OpenGL QUIET COMPONENTS OpenGL)
+
+        if(TARGET OpenGL::GL)
+            set(OPENDJ_VISUALIZER_AVAILABLE ON)
+        else()
+            message(STATUS "No OpenGL found: OpenDJ will build without the visualiser")
+        endif()
     endif()
 endif()
 
@@ -262,8 +268,11 @@ if(OPENDJ_VISUALIZER_AVAILABLE)
     # so licence compatible.
     FetchContent_Declare(projectm
         GIT_REPOSITORY https://github.com/projectM-visualizer/projectm.git
-        GIT_TAG        v4.1.4
-        GIT_SHALLOW    TRUE)
+        GIT_TAG        v4.1.8
+        GIT_SHALLOW    TRUE
+        # Draws into the framebuffer it is called with; see the script.
+        PATCH_COMMAND  ${CMAKE_COMMAND} -P ${CMAKE_SOURCE_DIR}/cmake/PatchProjectM.cmake
+        UPDATE_DISCONNECTED TRUE)
 
     set(BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
     set(ENABLE_PLAYLIST ON CACHE BOOL "" FORCE)
@@ -329,6 +338,7 @@ set(OPENDJ_ENGINE_SOURCES
     ${CMAKE_SOURCE_DIR}/src/core/Mixer.cpp
     ${CMAKE_SOURCE_DIR}/src/core/MasterEffects.cpp
     ${CMAKE_SOURCE_DIR}/src/core/StemEffect.cpp
+    ${CMAKE_SOURCE_DIR}/src/core/WiredMemory.cpp
     ${CMAKE_SOURCE_DIR}/src/core/PluginHost.cpp
     ${CMAKE_SOURCE_DIR}/src/core/OutputRouter.cpp
     ${CMAKE_SOURCE_DIR}/src/stream/Broadcaster.cpp
@@ -408,6 +418,8 @@ target_sources(OpenDJ PRIVATE
     ${OPENDJ_ENGINE_SOURCES}
     src/app/Main.cpp
     src/app/MainComponent.cpp
+    src/app/PerformanceProbe.cpp
+    $<$<PLATFORM_ID:Darwin>:${CMAKE_SOURCE_DIR}/src/ui/WindowLayer_mac.mm>
     src/app/Settings.cpp
     src/ui/BeatMatchComponent.cpp
     src/ui/BrowserComponent.cpp
@@ -434,6 +446,22 @@ target_include_directories(OpenDJ PRIVATE src)
 
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     target_link_options(OpenDJ PRIVATE "LINKER:--as-needed")
+endif()
+
+# On a Mac, JUCE can draw the window through a CAMetalLayer of its own rather
+# than the layer AppKit gives a view. Measured for #48, the difference is not
+# the GPU but what gets painted: AppKit hands a view one rectangle, the union
+# of everything that changed, so two waveforms and the meters between them
+# repainted every button across the top of the window, every frame. JUCE's
+# Metal layer paints each changed rectangle by itself into a bitmap it keeps,
+# and copies that to the screen from a Metal thread without the message thread
+# waiting for it. Nothing new to link: JUCE already links Metal weakly, and
+# falls back to the ordinary layer on a Mac where no Metal device is found.
+option(OPENDJ_ENABLE_METAL "On macOS, draw the window through JUCE's Metal layer" OFF)
+
+if(APPLE AND OPENDJ_ENABLE_METAL)
+    target_compile_definitions(OpenDJ PRIVATE JUCE_COREGRAPHICS_RENDER_WITH_MULTIPLE_PAINT_CALLS=1)
+    message(STATUS "The window will be drawn through JUCE's Metal layer")
 endif()
 
 # HTTPS for the Internet Archive tab. On Linux that is libcurl, loaded the
@@ -499,6 +527,8 @@ if(OPENDJ_VISUALIZER_AVAILABLE)
         # binary has no graphics module in it, so both are named here rather
         # than arriving by luck.
         target_link_libraries(OpenDJ PRIVATE GLEW::glew OpenGL::GL gdi32 user32)
+    elseif(APPLE)
+        target_link_libraries(OpenDJ PRIVATE OpenGL::GL)
     else()
         target_link_libraries(OpenDJ PRIVATE OpenGL::EGL OpenGL::GL)
     endif()

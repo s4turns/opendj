@@ -160,8 +160,8 @@ private:
     void showVisualsWindow();
     void toggleKaraoke();
 
-    /** Restarts running visuals at the broadcast's size if that changed. */
-    void applyVisualSettings();
+    /** What the visuals start with: always 1920x1080, at the broadcast's
+        frame rate. */
     VisualizerSettings visualSettingsForBroadcast() const;
     juce::Array<juce::File> findPresetFolders() const;
 
@@ -248,6 +248,15 @@ private:
         main window's layout is spoken for. */
     class VisualsWindow;
     std::unique_ptr<VisualsWindow> visualsWindow;
+
+    // Measures the running app for #48, when the environment asks. Reset first
+    // in the destructor, before anything it reads is taken apart.
+    std::unique_ptr<class PerformanceProbe> probe;
+
+    // What moves with the music, redrawn on the display's refresh (#48).
+    void refreshMotion (double timestampSeconds);
+    std::unique_ptr<juce::VBlankAttachment> motion;
+    double lastMotionSeconds = 0.0;
 
     /** The same, for karaoke lyrics: the singer's screen is rarely this one. */
     class KaraokeWindow;

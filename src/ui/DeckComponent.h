@@ -91,6 +91,12 @@ public:
         than each deck running one of its own. */
     void refresh();
 
+    /** Only what moves with the music: the waveforms and the platter. Called
+        on the display's own refresh as well as from refresh(), so that what
+        scrolls is drawn as often as the screen can show it while the buttons
+        and labels are still looked at thirty times a second. */
+    void refreshMotion();
+
     /** Asked for when the swap button is pressed, so the shell can put the
         deck behind this one on screen in its place. Without one the button is
         not shown at all. */
@@ -258,6 +264,13 @@ private:
     juce::File shownFile;   ///< whose cover is on the platter
     bool wasLoading = false;
     bool dragHovering = false;
+
+    /** Whether a stem separator is installed, asked of the disk at most every
+        couple of seconds rather than on every frame: the answer is a handful
+        of file lookups, and it changes only when somebody installs a model. */
+    bool separatorAvailable = false;
+    juce::uint32 separatorCheckedAt = 0;
+    bool separatorChecked = false;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (DeckComponent)
 };

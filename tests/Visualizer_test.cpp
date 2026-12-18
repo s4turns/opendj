@@ -328,6 +328,39 @@ TEST_CASE ("audio the render thread could not take is counted, not lost quietly"
     REQUIRE (visualizer.getDroppedSamples() < 20 * 4096);   // but not everything
 }
 
+TEST_CASE ("the visuals take audio as fast as it plays and fall no further behind", "[visual][gpu]")
+{
+    Visualizer visualizer;
+
+    if (! startOrSkip (visualizer, smallSettings()))
+        return;
+
+    // Two seconds at 48 kHz, in blocks of 256, at the pace a device would
+    // hand them over. projectM keeps only its newest 576 samples, so the
+    // render thread used to take no more than that a frame: 17 000 a second
+    // at 30 frames against 48 000 arriving. The FIFO filled within half a
+    // second and stayed full, and what was drawn was the music of a third of
+    // a second before, with every newer block thrown away at the door.
+    juce::AudioBuffer<float> block (2, 256);
+    double phase = 0.0;
+    const auto blockMs = 1000.0 * block.getNumSamples() / 48000.0;
+    const auto startedMs = juce::Time::getMillisecondCounterHiRes();
+
+    for (int i = 0; i < 375; ++i)
+    {
+        fillWithTone (block, phase);
+        visualizer.write (block, block.getNumSamples());
+
+        const auto dueMs = startedMs + (i + 1) * blockMs;
+
+        while (juce::Time::getMillisecondCounterHiRes() < dueMs)
+            juce::Thread::sleep (1);
+    }
+
+    REQUIRE (visualizer.getFramesRendered() > 0);
+    REQUIRE (visualizer.getDroppedSamples() == 0);
+}
+
 TEST_CASE ("stopping is safe at any point, including twice and never", "[visual][gpu]")
 {
     {

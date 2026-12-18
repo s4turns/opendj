@@ -6,11 +6,11 @@
 #include "core/StemEffect.h"
 
 #include "core/EffectCurves.h"
+#include "core/WiredMemory.h"
 
 #include <juce_dsp/juce_dsp.h>
 
 #include <cmath>
-#include <vector>
 
 namespace opendj
 {
@@ -72,7 +72,8 @@ namespace
     juce::dsp::DelayLine clears all of itself to forget, and four seconds of it
     is megabytes at the higher sample rates, cleared on the audio thread at every
     stop and every load. Here forgetting is a count: whatever was written before
-    it is read as silence, and is written over as the line goes round. */
+    it is read as silence, and is written over as the line goes round. Its
+    samples stay in memory, for the reason WiredDelayLine gives. */
 class ForgetfulDelayLine
 {
 public:
@@ -81,9 +82,7 @@ public:
         // One past the longest delay, for the sample the interpolation reads
         // beside it, and one more for the sample about to be written.
         size = maximumDelaySamples + 2;
-
-        for (auto& channel : samples)
-            channel.assign ((size_t) size, 0.0f);
+        samples.allocate (2 * (size_t) size);
 
         writeIndex = 0;
         forget();
@@ -105,8 +104,8 @@ public:
 
     void push (float left, float right) noexcept
     {
-        samples[0][(size_t) writeIndex] = left;
-        samples[1][(size_t) writeIndex] = right;
+        samples.data()[writeIndex] = left;
+        samples.data()[size + writeIndex] = right;
         writeIndex = writeIndex + 1 < size ? writeIndex + 1 : 0;
         written = juce::jmin (written + 1, size);
     }
@@ -118,10 +117,10 @@ private:
             return 0.0f;
 
         const auto index = writeIndex - ago;
-        return samples[(size_t) channel][(size_t) (index < 0 ? index + size : index)];
+        return samples.data()[channel * size + (index < 0 ? index + size : index)];
     }
 
-    std::array<std::vector<float>, 2> samples;
+    WiredFloats samples;       // the left channel, then the right
     int size = 4;
     int writeIndex = 0;
     int written = 0;     // how far back anything is remembered

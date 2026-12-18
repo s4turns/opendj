@@ -4,6 +4,8 @@ name: build
 # main and testing on Gitea reaches GitHub through the mirror. Gitea reads this
 # file too, so each job asks where it is and is skipped anywhere but GitHub:
 # the Gitea server is a laptop, and nothing should build there.
+# The server fetches each job's result from GitHub by the job's name, and shows
+# it on Gitea as a check, such as "github / fedora".
 on:
   push:
     branches: [main, testing]

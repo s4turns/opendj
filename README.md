@@ -718,9 +718,10 @@ result (about 600 MB) in `~/.cache/opendj/coreml`. For RTMP broadcasting, instal
 When ffmpeg lacks the optional `drawtext` filter, the static video card omits the title.
 See `scripts/build-macos.sh --help` for all options.
 
-The MilkDrop visuals behind the Visuals button are not available on macOS yet: the script builds
-without them, so there is no preset library to fetch. Linux and Windows draw them through an
-offscreen EGL or WGL context, and macOS still needs the CGL equivalent; see [ROADMAP.md](ROADMAP.md).
+The MilkDrop visuals behind the Visuals button are built on macOS too. They are drawn through an
+offscreen CGL context, as Linux uses EGL and Windows WGL: Apple has deprecated OpenGL but still
+ships it, on Apple Silicon and Intel alike. `scripts/get-presets.sh` puts the preset packs in
+`~/Library/OpenDJ`, where the app looks for them.
 
 ### Any platform, by hand
 

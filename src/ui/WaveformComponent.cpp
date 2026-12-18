@@ -4,6 +4,7 @@
 */
 
 #include "ui/WaveformComponent.h"
+#include "ui/PaintStats.h"
 
 #include "ui/HotCueColours.h"
 #include "ui/WaveformMath.h"
@@ -74,6 +75,7 @@ void WaveformComponent::setAnalysis (std::shared_ptr<const TrackAnalysis> newAna
         return;
 
     analysis = std::move (newAnalysis);
+    forgetColumns();
     repaint();
 }
 
@@ -134,8 +136,131 @@ void WaveformComponent::setWindowSeconds (double seconds)
     repaint();
 }
 
+void WaveformComponent::resized()
+{
+    forgetColumns();
+}
+
+void WaveformComponent::forgetColumns()
+{
+    // The images go too: a different track or size is the time to give their
+    // memory back, rather than keep the largest ever seen.
+    columnImages = {};
+}
+
+bool WaveformComponent::ColumnImages::matches (const WaveformPeaks& wanted, double perColumn, double length,
+                                               int pixelsHigh, float pixelScale) const noexcept
+{
+    return peaks == &wanted
+        && juce::exactlyEqual (secondsPerColumn, perColumn)
+        && juce::approximatelyEqual (trackLength, length)
+        && heightPixels == pixelsHigh
+        && juce::exactlyEqual (scale, pixelScale)
+        && normal.isValid();
+}
+
+float WaveformComponent::physicalScale (juce::Graphics& g) noexcept
+{
+    return juce::jlimit (1.0f, 8.0f, g.getInternalContext().getPhysicalPixelScaleFactor());
+}
+
+void WaveformComponent::renderColumns (ColumnImages& images, const WaveformPeaks& peaks, double secondsPerColumn,
+                                       juce::int64 firstColumn, int columns, float scale) const
+{
+    const auto height = static_cast<float> (getHeight());
+    const auto widthPixels = juce::jmax (1, static_cast<int> (std::ceil (static_cast<float> (columns) * scale)));
+    const auto heightPixels = juce::jmax (1, juce::roundToInt (height * scale));
+
+    // Drawn again in the images already there when they are the right size,
+    // which a scrolling view's are every time it moves on.
+    if (images.normal.getWidth() == widthPixels && images.normal.getHeight() == heightPixels)
+    {
+        images.normal.clear (images.normal.getBounds());
+        images.played.clear (images.played.getBounds());
+    }
+    else
+    {
+        images.normal = juce::Image (juce::Image::ARGB, widthPixels, heightPixels, true);
+        images.played = juce::Image (juce::Image::ARGB, widthPixels, heightPixels, true);
+    }
+
+    juce::Graphics normal (images.normal);
+    juce::Graphics played (images.played);
+    normal.addTransform (juce::AffineTransform::scale (scale));
+    played.addTransform (juce::AffineTransform::scale (scale));
+
+    // Exactly what used to be drawn on the screen a column at a time, in the
+    // component's own units, so it looks the same at any scale.
+    const auto centre = height * 0.5f;
+
+    for (int x = 0; x < columns; ++x)
+    {
+        const auto seconds = static_cast<double> (firstColumn + x) * secondsPerColumn;
+
+        if (seconds < 0.0 || seconds > trackLengthSeconds)
+            continue;
+
+        const auto bucket = waveform::reduce (peaks, analysis->sampleRate, seconds, seconds + secondsPerColumn);
+
+        const auto top = centre - bucket.maximum * centre;
+        const auto bottom = juce::jmax (top + 1.0f, centre - bucket.minimum * centre);
+        const auto colour = colourForBucket (bucket);
+
+        normal.setColour (colour);
+        normal.drawVerticalLine (x, top, bottom);
+        played.setColour (asPlayed (colour));
+        played.drawVerticalLine (x, top, bottom);
+    }
+
+    images.peaks = &peaks;
+    images.secondsPerColumn = secondsPerColumn;
+    images.trackLength = trackLengthSeconds;
+    images.firstColumn = firstColumn;
+    images.columns = columns;
+    images.heightPixels = heightPixels;
+    images.scale = scale;
+}
+
+void WaveformComponent::drawColumns (juce::Graphics& g, const ColumnImages& images, int offset, int playedEnd)
+{
+    // In device pixels, so an image lands on the screen's own pixels one for
+    // one and the clip between played and unplayed falls between two of them.
+    const juce::Graphics::ScopedSaveState inPixels (g);
+    g.addTransform (juce::AffineTransform::scale (1.0f / images.scale));
+
+    // One image pixel to one screen pixel, so there is nothing to interpolate.
+    // Asked for anyway, drawing into a bitmap, as JUCE's Metal layer has the
+    // Mac do, costs a millisecond a waveform for an identical result.
+    g.setImageResamplingQuality (juce::Graphics::lowResamplingQuality);
+
+    // An image is drawn at the opacity of the colour last set. In the
+    // scrolling view that was a beat line's, translucent and brighter for a
+    // bar, so the waveform dimmed and lit up with whichever was last on screen.
+    g.setOpacity (1.0f);
+
+    const auto right = offset + images.normal.getWidth();
+    const auto height = images.normal.getHeight();
+    playedEnd = juce::jlimit (offset, right, playedEnd);
+
+    if (playedEnd > offset)
+    {
+        const juce::Graphics::ScopedSaveState clipped (g);
+        g.reduceClipRegion (offset, 0, playedEnd - offset, height);
+        g.drawImageAt (images.played, offset, 0);
+    }
+
+    if (playedEnd < right)
+    {
+        const juce::Graphics::ScopedSaveState clipped (g);
+        g.reduceClipRegion (playedEnd, 0, right - playedEnd, height);
+        g.drawImageAt (images.normal, offset, 0);
+    }
+}
+
 void WaveformComponent::paint (juce::Graphics& g)
 {
+    const paintstats::Scope measured (mode == Mode::scrolling ? "waveform scrolling" : "waveform overview", this);
+
     g.fillAll (backgroundColour);
 
     if (analysis == nullptr || analysis->overview.isEmpty())
@@ -169,20 +294,16 @@ void WaveformComponent::paintOverview (juce::Graphics& g)
         : 0.0f;
 
     const auto perPixel = trackLengthSeconds / juce::jmax (1, width);
+    const auto scale = physicalScale (g);
 
-    for (int x = 0; x < width; ++x)
-    {
-        const auto seconds = x * perPixel;
-        const auto bucket = waveform::reduce (peaks, analysis->sampleRate, seconds, seconds + perPixel);
+    // The whole track does not change while it plays, so it is drawn once.
+    if (! columnImages.matches (peaks, perPixel, trackLengthSeconds, juce::roundToInt (height * scale), scale)
+        || columnImages.columns != width)
+        renderColumns (columnImages, peaks, perPixel, 0, width, scale);
 
-        const auto top = centre - bucket.maximum * centre;
-        const auto bottom = centre - bucket.minimum * centre;
-
-        const auto colour = colourForBucket (bucket);
-
-        g.setColour (static_cast<float> (x) <= playedX ? asPlayed (colour) : colour);
-        g.drawVerticalLine (x, top, juce::jmax (top + 1.0f, bottom));
-    }
+    // A column has been played once the playhead has reached its left edge.
+    const auto firstUnplayed = playedX >= 0.0f ? static_cast<int> (std::floor (playedX)) + 1 : 0;
+    drawColumns (g, columnImages, 0, juce::roundToInt (static_cast<float> (firstUnplayed) * scale));
 
     if (trackLengthSeconds > 0.0 && loopStart >= 0.0 && loopEnd > loopStart)
     {
@@ -302,23 +423,42 @@ void WaveformComponent::paintScrolling (juce::Graphics& g)
         }
     }
 
-    for (int x = 0; x < width; ++x)
     {
-        const auto seconds = startSeconds + x * secondsPerPixel;
+        // Columns on the track's own grid, kept for a stretch either side of
+        // what is on screen and drawn again only when the view nears an end
+        // of them. More of it lies ahead of the playhead than behind, ahead
+        // being the way the view is moving, or behind while scrubbing back.
+        const auto scale = physicalScale (g);
+        const auto startColumns = startSeconds / secondsPerPixel;
+        const auto firstVisible = static_cast<juce::int64> (std::floor (startColumns));
+        const auto lastVisible = firstVisible + width + 1;
+        const auto columns = 2 * width + 2;
 
-        if (seconds < 0.0 || seconds > trackLengthSeconds)
-            continue;
+        const auto reusable = columnImages.matches (peaks, secondsPerPixel, trackLengthSeconds,
+                                                    juce::roundToInt (height * scale), scale)
+                           && columnImages.columns == columns
+                           && firstVisible >= columnImages.firstColumn
+                           && lastVisible <= columnImages.firstColumn + columnImages.columns;
 
-        const auto bucket = waveform::reduce (peaks, analysis->sampleRate,
-                                             seconds, seconds + secondsPerPixel);
+        if (! reusable)
+        {
+            const auto behind = width / 4 + 1;
+            const auto first = firstVisible < lastFirstVisibleColumn
+                ? lastVisible + behind - columns
+                : firstVisible - behind;
 
-        const auto top = centre - bucket.maximum * centre;
-        const auto bottom = centre - bucket.minimum * centre;
+            renderColumns (columnImages, peaks, secondsPerPixel, first, columns, scale);
+        }
 
-        const auto colour = colourForBucket (bucket);
+        lastFirstVisibleColumn = firstVisible;
 
-        g.setColour (seconds <= positionSeconds ? asPlayed (colour) : colour);
-        g.drawVerticalLine (x, top, juce::jmax (top + 1.0f, bottom));
+        // Placed on a whole pixel of the screen: never more than half of one
+        // from where the beat grid, drawn at its exact time, says it is.
+        const auto offset = juce::roundToInt ((static_cast<double> (columnImages.firstColumn) - startColumns) * scale);
+        const auto firstUnplayed = static_cast<juce::int64> (std::floor (positionSeconds / secondsPerPixel)) + 1;
+        const auto playedEnd = offset + juce::roundToInt (static_cast<double> (firstUnplayed - columnImages.firstColumn) * scale);
+
+        drawColumns (g, columnImages, offset, playedEnd);
     }
 
     // Hot cues over the waveform, each a line with its number on a tab, so a

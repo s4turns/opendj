@@ -33,6 +33,14 @@ struct VisualizerSettings
     /** How readily projectM decides a beat happened. Its own default is 1. */
     float beatSensitivity = 1.0f;
 
+    /** How fine a grid the picture is warped over. */
+    int meshWidth = 64;
+    int meshHeight = 48;
+
+    /** Whether to move on from a preset that cannot be drawn at anything like
+        `fps` on this machine. */
+    bool skipSlowPresets = true;
+
     /** Where the `.milk` presets are, searched recursively. Nothing found
         anywhere is not an error: projectM has an idle preset built in, and
         drawing that beats refusing to start. */
@@ -99,6 +107,14 @@ public:
         return droppedSamples.load (std::memory_order_relaxed);
     }
 
+    /** The loudest sample handed over since this was last asked, 0 to 1 and
+        more, and starts again from nothing. Says whether the visuals are
+        hearing anything at all: they listen after the master level. */
+    float takeInputPeak() noexcept
+    {
+        return inputPeak.exchange (0.0f, std::memory_order_relaxed);
+    }
+
     /** The newest frame, tightly packed RGB, copied into `destination`, which
         is resized to fit. False before the first frame has been drawn.
 
@@ -156,6 +172,7 @@ private:
     std::atomic<bool> running { false };
     std::atomic<juce::int64> framesRendered { 0 };
     std::atomic<juce::int64> droppedSamples { 0 };
+    std::atomic<float> inputPeak { 0.0f };
 
     int frameWidth = 0;
     int frameHeight = 0;

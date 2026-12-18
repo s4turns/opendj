@@ -4,6 +4,7 @@
 */
 
 #include "ui/DeckComponent.h"
+#include "ui/PaintStats.h"
 
 #include "library/CoverArt.h"
 #include "ui/BeatGridEditor.h"
@@ -608,6 +609,17 @@ void DeckComponent::loadCover()
     });
 }
 
+void DeckComponent::refreshMotion()
+{
+    // Before refresh() has seen the deck's analysis, nothing is drawn from it.
+    platter.refresh (shownAnalysis);
+
+    const auto length = deck.getLengthSeconds();
+    const auto position = deck.getPositionSeconds();
+    scrollingWave.setPosition (position, length);
+    overviewWave.setPosition (position, length);
+}
+
 void DeckComponent::refresh()
 {
     const auto loading = engine.isDeckLoading (index);
@@ -628,9 +640,7 @@ void DeckComponent::refresh()
         loadCover();
     }
 
-    platter.refresh (shownAnalysis);
-    scrollingWave.setPosition (position, length);
-    overviewWave.setPosition (position, length);
+    refreshMotion();
     scrollingWave.setCuePoint (deck.getCueSeconds());
     overviewWave.setCuePoint (deck.getCueSeconds());
 
@@ -747,8 +757,15 @@ void DeckComponent::refresh()
         && std::abs (stemControls.fxAmount.getValue() - deck.getStemFxAmount()) > 1.0e-4)
         stemControls.fxAmount.setValue (deck.getStemFxAmount(), juce::dontSendNotification);
 
-    stemControls.separate.setEnabled (deck.isLoaded() && ! haveStems && ! separating
-                                      && engine.getStemSeparator().isAvailable());
+    if (const auto now = juce::Time::getMillisecondCounter();
+        ! separatorChecked || now - separatorCheckedAt >= 2000)
+    {
+        separatorAvailable = engine.getStemSeparator().isAvailable();
+        separatorCheckedAt = now;
+        separatorChecked = true;
+    }
+
+    stemControls.separate.setEnabled (deck.isLoaded() && ! haveStems && ! separating && separatorAvailable);
     stemControls.separate.setButtonText (separating
         ? juce::String (juce::roundToInt (engine.getSeparationProgress (index) * 100.0f)) + "%"
         : (haveStems ? juce::String ("Stems on") : juce::String ("Stems")));
@@ -936,6 +953,8 @@ void DeckComponent::finishHotCueRename (bool keep)
 
 void DeckComponent::paint (juce::Graphics& g)
 {
+    const paintstats::Scope measured ("deck", this);
+
     g.setColour (panelColour);
     g.fillRoundedRectangle (getLocalBounds().toFloat(), 6.0f);
 

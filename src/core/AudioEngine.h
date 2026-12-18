@@ -19,6 +19,7 @@
 #include "core/Mixer.h"
 #include "core/OutputRouter.h"
 #include "core/Sampler.h"
+#include "core/RealtimeStats.h"
 #include "core/SetRecorder.h"
 #include "light/LightController.h"
 #include "stream/Broadcaster.h"
@@ -86,6 +87,11 @@ public:
     juce::String getDeviceChoiceReason() const { return deviceChoiceReason; }
 
     juce::AudioDeviceManager& getDeviceManager() noexcept { return deviceManager; }
+
+    /** How long each audio callback takes, for measuring (#48). Off until
+        stats.enabled is set; the device's own xrun count is
+        getDeviceManager().getXRunCount(). */
+    AudioCallbackStats& getCallbackStats() noexcept { return callbackStats; }
     juce::AudioFormatManager& getFormatManager() noexcept { return formatManager; }
 
     Deck& getDeck (int deckIndex) noexcept { return *decks[(size_t) deckIndex]; }
@@ -469,6 +475,8 @@ private:
     double linkDeckTempo = 0.0;
 
     double preparedSampleRate = 44100.0;
+    std::atomic<int> preparedBlockSize { 0 };
+    AudioCallbackStats callbackStats;
     std::atomic<double> outputLatencySeconds { 0.0 };
     int timerTicks = 0;
 

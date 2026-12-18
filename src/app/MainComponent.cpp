@@ -9,6 +9,9 @@
 */
 
 #include "app/MainComponent.h"
+#include "app/PerformanceProbe.h"
+#include "ui/PaintStats.h"
+#include "ui/WindowLayer.h"
 
 #include "ui/KeyboardSetupComponent.h"
 #include "ui/LightsComponent.h"
@@ -367,11 +370,24 @@ MainComponent::MainComponent()
     });
 
     startTimerHz (refreshRateHz);
+
+    motion = std::make_unique<juce::VBlankAttachment> (this, [this] (double timestamp) { refreshMotion (timestamp); });
+
+    probe = std::make_unique<PerformanceProbe> (engine, *this, [this] (int deck, const juce::File& file)
+    {
+        deckViews[(size_t) deck]->load (file);
+    },
+    [this] { toggleVisuals(); });
     setSize (1280, 960);
 }
 
 MainComponent::~MainComponent()
 {
+    motion.reset();
+
+    const auto benchmarked = probe != nullptr && probe->isBenchmark();
+    probe.reset();
+
     // Before anything is saved, since closing it keeps what was being typed.
     lightsWindow.deleteAndZero();
     timecodeWindow.deleteAndZero();
@@ -380,7 +396,8 @@ MainComponent::~MainComponent()
     // what it was gets an empty answer, and the whole point is to reopen it.
     // Everything read here is an atomic or message thread state, so a running
     // audio thread does not make it unsafe.
-    saveSettings();
+    if (! benchmarked)
+        saveSettings();
 
     // Before the engine stops: the window's panel reads the visualiser on a
     // timer, and the visualiser is the engine's. Karaoke reads the decks.
@@ -525,8 +542,33 @@ void MainComponent::loadInitialTracks (const juce::StringArray& paths)
     }
 }
 
+void MainComponent::refreshMotion (double timestampSeconds)
+{
+    // Only where the window is drawn through JUCE's Metal layer, and the
+    // thirty times a second of the timer otherwise: see WindowLayer.h.
+    if (! windowlayer::isMetal (*this))
+        return;
+
+    // At most about sixty times a second, which is what issue #48 asks for:
+    // a 120 Hz display would otherwise double the drawing for frames few
+    // people can tell apart. Every other refresh there; every one at 60 Hz.
+    if (timestampSeconds - lastMotionSeconds < 0.012)
+        return;
+
+    lastMotionSeconds = timestampSeconds;
+
+    const paintstats::Scope measured ("motion", this);
+
+    for (auto& view : deckViews)
+        view->refreshMotion();
+
+    beatStrip->refresh();
+}
+
 void MainComponent::timerCallback()
 {
+    const paintstats::Scope measured ("main timer", this);
+
     autoMix.tick (juce::Time::getMillisecondCounterHiRes() / 1000.0);
 
     // A key let go of while another window had the keyboard is never reported
@@ -1607,6 +1649,8 @@ void MainComponent::showRtmpBroadcastSettings()
             // is actually running rather than from a saved preference that
             // could be stale.
             settings.liveVideo = engine.getVisualizer().isRunning();
+            settings.liveVideoWidth = engine.getVisualizer().getFrameWidth();
+            settings.liveVideoHeight = engine.getVisualizer().getFrameHeight();
 
             juce::String error;
 
@@ -1658,7 +1702,6 @@ void MainComponent::showRtmpBroadcastSettings()
                                                 [this] (RtmpSettings updated)
                                                 {
                                                     settings.rtmp = std::move (updated);
-                                                    applyVisualSettings();
                                                 });
     content->setSize (460, 300);
 
@@ -1765,38 +1808,17 @@ void MainComponent::toggleVisuals()
 
 VisualizerSettings MainComponent::visualSettingsForBroadcast() const
 {
-    // Drawn at the broadcast's size and rate, whether or not one is running,
-    // so that starting one later finds frames already the right shape and
-    // the window shows what a viewer would get.
+    // Always full HD, whatever the broadcast is set to: the window is often
+    // a projector, and a broadcast set smaller has ffmpeg scale them down.
+    // At the broadcast's rate, whether or not one is running, so starting
+    // one later finds frames already coming as often as it wants them.
     VisualizerSettings visualSettings;
-    visualSettings.width = settings.rtmp.videoWidth;
-    visualSettings.height = settings.rtmp.videoHeight;
+    visualSettings.width = 1920;
+    visualSettings.height = 1080;
     visualSettings.fps = settings.rtmp.fps;
     visualSettings.presetFolders = findPresetFolders();
     visualSettings.textureFolders = findTextureFolders();
     return visualSettings;
-}
-
-void MainComponent::applyVisualSettings()
-{
-    auto& visualizer = engine.getVisualizer();
-
-    if (! visualizer.isRunning())
-        return;
-
-    if (visualizer.getFrameWidth() == settings.rtmp.videoWidth
-        && visualizer.getFrameHeight() == settings.rtmp.videoHeight)
-        return;
-
-    // The broadcast's size changed under running visuals. Frames of the old
-    // size would be refused by the feeder, and the stream would show the
-    // black it started with for as long as they kept coming, so the visuals
-    // are restarted at the new size, which costs a moment's black in the
-    // window and nothing else.
-    juce::String error;
-
-    if (! visualizer.start (visualSettingsForBroadcast(), error))
-        statusLabel.setText (error, juce::dontSendNotification);
 }
 
 /** Holds the karaoke lyrics. Unlike the visuals there is nothing else to

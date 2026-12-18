@@ -15,10 +15,13 @@ juce_add_console_app(opendj-tests
 target_sources(opendj-tests PRIVATE
     ActionDispatcher_test.cpp
     AudioEngine_test.cpp
+    RealtimeStats_test.cpp
     Broadcast_test.cpp
     RtmpBroadcast_test.cpp
     Visualizer_test.cpp
+    FramePixels_test.cpp
     Mixer_test.cpp
+    WiredDelayLine_test.cpp
     MasterEffects_test.cpp
     PluginHost_test.cpp
     PluginSlot_test.cpp
@@ -33,6 +36,7 @@ target_sources(opendj-tests PRIVATE
     Sampler_test.cpp
     Settings_test.cpp
     ${CMAKE_SOURCE_DIR}/src/app/Settings.cpp
+    ${CMAKE_SOURCE_DIR}/src/ui/WaveformComponent.cpp
     SetRecorder_test.cpp
     TrackDecoder_test.cpp
     TrackAnalyser_test.cpp
@@ -50,6 +54,7 @@ target_sources(opendj-tests PRIVATE
     StemModel_test.cpp
     StemQueue_test.cpp
     WaveformMath_test.cpp
+    WaveformComponent_test.cpp
     StemDsp_test.cpp
     Lights_test.cpp
     LinkSession_test.cpp
@@ -102,6 +107,8 @@ if(OPENDJ_VISUALIZER_AVAILABLE)
         # binary has no graphics module in it, so both are named here rather
         # than arriving by luck.
         target_link_libraries(opendj-tests PRIVATE GLEW::glew OpenGL::GL gdi32 user32)
+    elseif(APPLE)
+        target_link_libraries(opendj-tests PRIVATE OpenGL::GL)
     else()
         target_link_libraries(opendj-tests PRIVATE OpenGL::EGL OpenGL::GL)
     endif()

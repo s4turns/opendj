@@ -5,6 +5,9 @@
 
 #include "ui/VisualizerComponent.h"
 
+#include "ui/FramePixels.h"
+#include "ui/PaintStats.h"
+
 namespace opendj
 {
 
@@ -13,18 +16,9 @@ VisualizerComponent::VisualizerComponent (Visualizer& visualizerToUse)
 {
     setOpaque (true);
     setMouseCursor (juce::MouseCursor::PointingHandCursor);
-
-    // A little faster than the visuals are drawn, so a frame is never shown
-    // late by a whole tick of this timer on top of its own.
-    startTimerHz (40);
 }
 
-VisualizerComponent::~VisualizerComponent()
-{
-    stopTimer();
-}
-
-void VisualizerComponent::timerCallback()
+void VisualizerComponent::showNewestFrame()
 {
     // Only fetched when there is something new: a copy of a frame is not
     // free, and the counter says whether one has been drawn since.
@@ -49,27 +43,7 @@ void VisualizerComponent::timerCallback()
     const auto width = visualizer.getFrameWidth();
     const auto height = visualizer.getFrameHeight();
 
-    if (! frame.isValid() || frame.getWidth() != width || frame.getHeight() != height)
-        frame = juce::Image (juce::Image::RGB, width, height, false);
-
-    // Row by row into the image's own memory, rather than a pixel at a time
-    // through setPixelAt, which would be thirty million calls a second at
-    // 1080p. JUCE's RGB images are three bytes a pixel in BGR order, so the
-    // channels are swapped on the way in.
-    juce::Image::BitmapData bitmap (frame, juce::Image::BitmapData::writeOnly);
-
-    for (int y = 0; y < height; ++y)
-    {
-        const auto* source = rgb.data() + (size_t) y * (size_t) width * 3;
-        auto* destination = bitmap.getLinePointer (y);
-
-        for (int x = 0; x < width; ++x)
-        {
-            destination[x * 3 + 0] = source[x * 3 + 2];
-            destination[x * 3 + 1] = source[x * 3 + 1];
-            destination[x * 3 + 2] = source[x * 3 + 0];
-        }
-    }
+    framepixels::copyRgbFrame (rgb.data(), width, height, frame);
 
     presetName = visualizer.getCurrentPresetName();
     repaint();
@@ -77,6 +51,8 @@ void VisualizerComponent::timerCallback()
 
 void VisualizerComponent::paint (juce::Graphics& g)
 {
+    const paintstats::Scope measured ("visuals panel", this);
+
     g.fillAll (juce::Colours::black);
 
     if (! frame.isValid())
@@ -93,7 +69,7 @@ void VisualizerComponent::paint (juce::Graphics& g)
     // black on whichever axis has room to spare. The window is whatever
     // shape the person made it; the broadcast is 16:9 regardless.
     g.drawImage (frame, getLocalBounds().toFloat(),
-                 juce::RectanglePlacement::centred | juce::RectanglePlacement::onlyReduceInSize);
+                 juce::RectanglePlacement::centred);
 
     if (presetName.isNotEmpty())
     {

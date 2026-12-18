@@ -27,6 +27,16 @@
 #include <GL/glew.h>
 #include <GL/wglew.h>
 
+#elif JUCE_MAC
+
+// The OpenGL framework exports every entry point of the core profile itself,
+// so nothing has to be loaded at run time. gl3.h and not gl.h: the old header
+// declares the legacy profile, which has no part in a core context. Apple has
+// marked all of it deprecated since 10.14 and still ships it, on top of Metal.
+#define GL_SILENCE_DEPRECATION 1
+#include <OpenGL/OpenGL.h>
+#include <OpenGL/gl3.h>
+
 #else
 
 // Mesa declares every core entry point past 1.1 in glext.h and libGL exports
@@ -273,6 +283,96 @@ namespace
         HGLRC context = nullptr;
     };
 
+   #elif JUCE_MAC
+
+    /** The offscreen OpenGL context, macOS half.
+
+        CGL hands out a context that belongs to no window, as Mesa's
+        surfaceless platform does, and does not mind which thread asks.
+    */
+    class OffscreenGlContext
+    {
+    public:
+        bool create (juce::String& error)
+        {
+            // "3.2 core" is the name of the profile rather than the version:
+            // macOS answers it with the newest core context the machine has,
+            // which is 4.1 on everything recent enough to run this.
+            // Asking for a later profile by name would only rule machines out.
+            const CGLPixelFormatAttribute attributes[] = {
+                kCGLPFAOpenGLProfile, (CGLPixelFormatAttribute) kCGLOGLPVersion_3_2_Core,
+                kCGLPFAColorSize, (CGLPixelFormatAttribute) 24,
+                kCGLPFAAccelerated,
+                // A GPU with no display attached will do: nothing is shown.
+                kCGLPFAAllowOfflineRenderers,
+                (CGLPixelFormatAttribute) 0 };
+
+            CGLPixelFormatObj format = nullptr;
+            GLint numFormats = 0;
+            auto status = CGLChoosePixelFormat (attributes, &format, &numFormats);
+
+            if (status != kCGLNoError || format == nullptr)
+            {
+                error = "No OpenGL pixel format on this Mac can draw the visuals.";
+                return false;
+            }
+
+            status = CGLCreateContext (format, nullptr, &context);
+            CGLDestroyPixelFormat (format);
+
+            if (status != kCGLNoError || context == nullptr)
+            {
+                error = "This Mac would not give out an OpenGL context: "
+                      + juce::String (CGLErrorString (status));
+                context = nullptr;
+                return false;
+            }
+
+            // No drawable at all: everything is drawn into a framebuffer
+            // object, so there is nothing a window would be for.
+            status = CGLSetCurrentContext (context);
+
+            if (status != kCGLNoError)
+            {
+                error = "The offscreen OpenGL context could not be made current: "
+                      + juce::String (CGLErrorString (status));
+                return false;
+            }
+
+            // The profile only promises 3.2, and projectM's shaders are
+            // written against 3.3.
+            GLint major = 0, minor = 0;
+            glGetIntegerv (GL_MAJOR_VERSION, &major);
+            glGetIntegerv (GL_MINOR_VERSION, &minor);
+
+            if (major < 3 || (major == 3 && minor < 3))
+            {
+                error = "This machine's OpenGL is older than the 3.3 the visuals need.";
+                return false;
+            }
+
+            return true;
+        }
+
+        void destroy()
+        {
+            if (context == nullptr)
+                return;
+
+            CGLSetCurrentContext (nullptr);
+            CGLDestroyContext (context);
+            context = nullptr;
+        }
+
+        bool isValid() const noexcept   { return context != nullptr; }
+
+        /** Nothing to pump: there is no window, which is the whole point. */
+        void pumpMessages() {}
+
+    private:
+        CGLContextObj context = nullptr;
+    };
+
    #else
 
     /** The offscreen OpenGL context, Linux half.
@@ -509,7 +609,9 @@ private:
             if (nextPresetWanted.exchange (false, std::memory_order_relaxed))
                 projectm_playlist_play_next (playlist, true);
 
+            const auto drawingSinceMs = juce::Time::getMillisecondCounterHiRes();
             renderOneFrame();
+            skipPresetIfTooSlow (juce::Time::getMillisecondCounterHiRes() - drawingSinceMs);
 
             // Paced against a running deadline rather than sleeping a fixed
             // interval, so a slow frame is absorbed instead of making every
@@ -530,12 +632,22 @@ private:
 
     void feedAudioToProjectM()
     {
+        // projectM keeps only its newest few hundred samples and writes each
+        // one it is given over the oldest, so anything older than those is
+        // let go unread. Taking no more than that a frame instead, as this
+        // once did, left the FIFO filling faster than it emptied: within half
+        // a second it was full, every new block was dropped at the door, and
+        // the visuals were drawn from the music of a third of a second before.
         const auto wanted = (int) projectm_pcm_get_max_samples();
-        const auto available = juce::jmin (wanted, fifo.getNumReady());
+        const auto ready = fifo.getNumReady();
 
-        if (available <= 0)
+        if (ready <= 0)
             return;
 
+        if (ready > wanted)
+            fifo.finishedRead (ready - wanted);
+
+        const auto available = juce::jmin (wanted, ready);
         const auto scope = fifo.read (available);
         pcm.resize ((size_t) available * 2);
 
@@ -561,25 +673,26 @@ private:
 
         projectm_opengl_render_frame (projectM);
 
+        // The picture is asked for now and collected a frame later, from a
+        // buffer the GPU copies it into by itself. Reading it back at once
+        // would mean standing still until the GPU had finished drawing it.
+        // BGRA because that is how a GPU holds it, so the copy is only a copy.
+        glBindFramebuffer (GL_FRAMEBUFFER, framebuffer);
+        glBindBuffer (GL_PIXEL_PACK_BUFFER, readback[(size_t) nextReadback]);
+        glReadPixels (0, 0, settings.width, settings.height,
+                      GL_BGRA, GL_UNSIGNED_INT_8_8_8_8_REV, nullptr);
+
+        nextReadback = 1 - nextReadback;
+
         // Straight into a scratch buffer rather than the one a reader might
         // be copying out of, so a frame is only ever published whole.
-        glReadPixels (0, 0, settings.width, settings.height,
-                      GL_RGB, GL_UNSIGNED_BYTE, scratch.data());
+        const auto collected = readbacksAsked++ > 0 && collectFrame (readback[(size_t) nextReadback]);
 
+        glBindBuffer (GL_PIXEL_PACK_BUFFER, 0);
         glBindFramebuffer (GL_FRAMEBUFFER, 0);
 
-        // OpenGL hands rows back bottom first, and everything downstream --
-        // the panel's image, ffmpeg's raw video -- wants them top first.
-        // Turned over once here rather than in each of those, which would be
-        // two places to get it wrong and one of them a `vflip` filter in a
-        // command line nobody would think to look at.
-        const auto rowBytes = (size_t) settings.width * 3;
-        auto* rows = scratch.data();
-
-        for (int top = 0, bottom = settings.height - 1; top < bottom; ++top, --bottom)
-            std::swap_ranges (rows + (size_t) top * rowBytes,
-                              rows + (size_t) (top + 1) * rowBytes,
-                              rows + (size_t) bottom * rowBytes);
+        if (! collected)
+            return;
 
         if (owner.frameOverlay != nullptr)
             owner.frameOverlay (scratch.data(), settings.width, settings.height);
@@ -596,6 +709,80 @@ private:
         if (owner.frameSink != nullptr)
             owner.frameSink (frames[(size_t) published].data(),
                              (int) frames[(size_t) published].size());
+    }
+
+    /** Unpacks the frame waiting in a pixel buffer into scratch.
+
+        OpenGL hands rows back bottom first, and everything downstream -- the
+        panel's image, ffmpeg's raw video -- wants them top first. Turned over
+        once here rather than in each of those, which would be two places to
+        get it wrong and one of them a `vflip` filter in a command line nobody
+        would think to look at. */
+    bool collectFrame (GLuint buffer)
+    {
+        const auto width = (size_t) settings.width;
+        const auto height = (size_t) settings.height;
+
+        glBindBuffer (GL_PIXEL_PACK_BUFFER, buffer);
+
+        const auto* pixels = static_cast<const unsigned char*> (
+            glMapBufferRange (GL_PIXEL_PACK_BUFFER, 0, (GLsizeiptr) (width * height * 4), GL_MAP_READ_BIT));
+
+        if (pixels == nullptr)
+            return false;
+
+        for (size_t y = 0; y < height; ++y)
+        {
+            const auto* source = pixels + (height - 1 - y) * width * 4;
+            auto* destination = scratch.data() + y * width * 3;
+
+            for (size_t x = 0; x < width; ++x)
+            {
+                destination[x * 3 + 0] = source[x * 4 + 2];
+                destination[x * 3 + 1] = source[x * 4 + 1];
+                destination[x * 3 + 2] = source[x * 4 + 0];
+            }
+        }
+
+        // False means the buffer was lost while it was mapped, a display
+        // changing mode say, and what was read is not to be trusted.
+        return glUnmapBuffer (GL_PIXEL_PACK_BUFFER) == GL_TRUE;
+    }
+
+    /** Moves on from a preset this machine cannot keep up with. The big packs
+        hold a few that take a tenth of a second a frame, and those are no
+        fun in the window and worse in a broadcast. */
+    void skipPresetIfTooSlow (double frameMs)
+    {
+        if (! settings.skipSlowPresets || projectm_playlist_size (playlist) < 2)
+            return;
+
+        const auto now = juce::Time::getMillisecondCounterHiRes();
+
+        // Two presets are drawn at once while one blends into the next, and
+        // the first frames compile shaders, so those are not held against it.
+        if (now - presetStartedMs < presetSettlesMs)
+        {
+            averageFrameMs = frameMs;
+            slowSinceMs = now;
+            return;
+        }
+
+        averageFrameMs += (frameMs - averageFrameMs) * 0.1;
+
+        if (averageFrameMs < juce::jmax (slowestFrameMs, 2000.0 / juce::jmax (1, settings.fps)))
+        {
+            slowSinceMs = now;
+            slowPresetsInARow = 0;
+        }
+        else if (now - slowSinceMs > 3000.0 && slowPresetsInARow < 3)
+        {
+            // Three in a row is the machine being busy, not the presets, and
+            // changing every few seconds would only make that worse.
+            ++slowPresetsInARow;
+            slowSinceMs = now;
+            projectm_playlist_play_next (playlist, true);
+        }
     }
 
     /** Hands the finished frame to the readers, and says which of the two
@@ -673,6 +860,17 @@ private:
         }
 
         glBindFramebuffer (GL_FRAMEBUFFER, 0);
+
+        glGenBuffers ((GLsizei) readback.size(), readback.data());
+
+        for (const auto buffer : readback)
+        {
+            glBindBuffer (GL_PIXEL_PACK_BUFFER, buffer);
+            glBufferData (GL_PIXEL_PACK_BUFFER, (GLsizeiptr) settings.width * settings.height * 4,
+                          nullptr, GL_STREAM_READ);
+        }
+
+        glBindBuffer (GL_PIXEL_PACK_BUFFER, 0);
         return true;
     }
 
@@ -684,6 +882,7 @@ private:
         // everything it touches is guarded.
         if (glContext.isValid())
         {
+            if (readback[0] != 0)    glDeleteBuffers ((GLsizei) readback.size(), readback.data());
             if (framebuffer != 0)    glDeleteFramebuffers (1, &framebuffer);
             if (depthBuffer != 0)    glDeleteRenderbuffers (1, &depthBuffer);
             if (colourTexture != 0)  glDeleteTextures (1, &colourTexture);
@@ -692,6 +891,7 @@ private:
         glContext.destroy();
 
         framebuffer = depthBuffer = colourTexture = 0;
+        readback = {};
     }
 
     //==========================================================================
@@ -709,6 +909,10 @@ private:
         projectm_set_fps (projectM, settings.fps);
         projectm_set_preset_duration (projectM, settings.presetDurationSeconds);
         projectm_set_beat_sensitivity (projectM, settings.beatSensitivity);
+
+        // The grid the picture is warped over. projectM's own 32x24 shows as
+        // straight edges in what should be a smooth swirl at these sizes.
+        projectm_set_mesh_size (projectM, (size_t) settings.meshWidth, (size_t) settings.meshHeight);
 
         playlist = projectm_playlist_create (projectM);
 
@@ -728,9 +932,12 @@ private:
         // No presets anywhere is deliberately not an error: projectM has an
         // idle preset built in, and drawing that is far better than refusing
         // to show anything because nobody has downloaded a pack yet.
+        // Duplicates are allowed because looking for them compares every file
+        // with every one before it, which is seconds of nothing happening with
+        // a big library, and two folders never hold the same path.
         for (const auto& folder : settings.presetFolders)
             if (folder.isDirectory())
-                projectm_playlist_add_path (playlist, folder.getFullPathName().toRawUTF8(), true, false);
+                projectm_playlist_add_path (playlist, folder.getFullPathName().toRawUTF8(), true, true);
 
         if (projectm_playlist_size (playlist) > 0)
             projectm_playlist_play_next (playlist, true);
@@ -776,6 +983,7 @@ private:
     static void presetSwitched (bool, unsigned int index, void* userData)
     {
         auto* self = static_cast<Renderer*> (userData);
+        self->presetStartedMs = juce::Time::getMillisecondCounterHiRes();
 
         if (auto* name = projectm_playlist_item (self->playlist, index))
         {
@@ -807,6 +1015,16 @@ private:
 
     OffscreenGlContext glContext;
     GLuint framebuffer = 0, colourTexture = 0, depthBuffer = 0;
+
+    // One being filled by the GPU while the other is read.
+    std::array<GLuint, 2> readback {};
+    int nextReadback = 0;
+    juce::int64 readbacksAsked = 0;
+
+    static constexpr double presetSettlesMs = 5000.0;
+    static constexpr double slowestFrameMs = 40.0;
+    double presetStartedMs = 0.0, slowSinceMs = 0.0, averageFrameMs = 0.0;
+    int slowPresetsInARow = 0;
 
     projectm_handle projectM = nullptr;
     projectm_playlist_handle playlist = nullptr;
@@ -893,7 +1111,19 @@ void Visualizer::write ([[maybe_unused]] const juce::AudioBuffer<float>& master,
         return;
 
     if (numSamples > 0 && master.getNumChannels() > 0)
+    {
         renderer->writeAudio (master, numSamples);
+
+        // Only ever raised here, and only by this thread, so a load and a
+        // store will do; the reader takes it back to zero.
+        auto peak = 0.0f;
+
+        for (int channel = 0; channel < juce::jmin (2, master.getNumChannels()); ++channel)
+            peak = juce::jmax (peak, master.getMagnitude (channel, 0, numSamples));
+
+        if (peak > inputPeak.load (std::memory_order_relaxed))
+            inputPeak.store (peak, std::memory_order_relaxed);
+    }
 #endif
 }
 

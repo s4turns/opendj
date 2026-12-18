@@ -5,6 +5,8 @@
 
 #pragma once
 
+#include "core/WiredDelayLine.h"
+
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_dsp/juce_dsp.h>
 
@@ -222,7 +224,7 @@ private:
         juce::SmoothedValue<float> typeGain;
         juce::SmoothedValue<float> send, wetGain;
 
-        juce::dsp::DelayLine<float, juce::dsp::DelayLineInterpolationTypes::Linear> echo { 1 };
+        WiredDelayLine<juce::dsp::DelayLineInterpolationTypes::Linear> echo;
         juce::SmoothedValue<float> echoDelaySamples, echoFeedback;
         bool echoNeedsLength = true;
 
@@ -233,7 +235,7 @@ private:
         juce::dsp::StateVariableTPTFilter<float> filterLow, filterHigh;
         juce::SmoothedValue<float> filterLowCutoff, filterHighCutoff, filterResonance;
 
-        juce::dsp::DelayLine<float, juce::dsp::DelayLineInterpolationTypes::Linear> flangerLine { 1 };
+        WiredDelayLine<juce::dsp::DelayLineInterpolationTypes::Linear> flangerLine;
         float flangerDelayNow[2] { 0.0f, 0.0f };
 
         static constexpr int phaserStages = 6;
@@ -248,7 +250,9 @@ private:
 
         // The last few seconds of the mix, which a stutter repeats the end of.
         // It stops being written while a slice is held, so a long hold cannot
-        // overwrite what it is playing.
+        // overwrite what it is playing. Its samples are in stutterMemory, which
+        // stays in memory for the same reason the echo's does.
+        WiredFloats stutterMemory;
         juce::AudioBuffer<float> stutterRing;
         int stutterWrite = 0, stutterStart = 0, stutterLength = 0, stutterOffset = 0;
         float stutterGain = 1.0f;
@@ -260,7 +264,7 @@ private:
 
         // The dry signal held back by the plugin's latency, so the two meet in
         // step instead of combing.
-        juce::dsp::DelayLine<float, juce::dsp::DelayLineInterpolationTypes::None> dryDelay { 1 };
+        WiredDelayLine<juce::dsp::DelayLineInterpolationTypes::None> dryDelay;
         int dryDelaySamples = 0;
     };
 

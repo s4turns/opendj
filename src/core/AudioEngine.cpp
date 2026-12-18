@@ -901,6 +901,7 @@ void AudioEngine::prepareToPlay (double sampleRate, int blockSize)
 {
     lights.prepare (sampleRate);
     preparedSampleRate = sampleRate > 0.0 ? sampleRate : 44100.0;
+    preparedBlockSize.store (blockSize, std::memory_order_relaxed);
 
     for (auto& buffer : deckBuffers)
         buffer.setSize (2, blockSize, false, true, true);
@@ -956,8 +957,26 @@ void AudioEngine::audioDeviceIOCallbackWithContext (const float* const* inputCha
                                                     int numSamples,
                                                     const juce::AudioIODeviceCallbackContext&)
 {
+    // Timed around the whole of the engine's work when measuring is on. The
+    // high resolution clock is mach_absolute_time on a Mac and
+    // QueryPerformanceCounter on Windows: neither locks nor allocates.
+    if (! callbackStats.enabled.load (std::memory_order_relaxed))
+    {
+        renderNextBlock (outputChannelData, numOutputChannels, numSamples,
+                         inputChannelData, numInputChannels);
+        return;
+    }
+
+    const auto start = juce::Time::getHighResolutionTicks();
+
     renderNextBlock (outputChannelData, numOutputChannels, numSamples,
                      inputChannelData, numInputChannels);
+
+    const auto end = juce::Time::getHighResolutionTicks();
+    const auto toMicros = 1.0e6 / (double) juce::Time::getHighResolutionTicksPerSecond();
+
+    callbackStats.record ((double) start * toMicros, (double) end * toMicros, numSamples,
+                          preparedSampleRate, preparedBlockSize.load (std::memory_order_relaxed));
 }
 
 void AudioEngine::renderNextBlock (float* const* outputs, int numOutputChannels, int numSamples,
