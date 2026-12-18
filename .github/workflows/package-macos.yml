@@ -7,8 +7,8 @@ on:
   workflow_dispatch:
     inputs:
       ref:
-        description: Branch, tag or commit to build
-        default: testing
+        description: Tag or commit to build, which must be on main
+        default: main
         required: true
 
 permissions:
@@ -21,7 +21,30 @@ env:
   ONNXRUNTIME_SHA256: 1031b36dd3bdaa8d976a6130d9cf2a05e9be320b93ae804f8427b91dc3432afc
 
 jobs:
+  # A release comes from main only. Anything else stops here, before a build.
+  # The build gets the commit checked here, not the name, which could move on.
+  on-main:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      sha: ${{ steps.check.outputs.sha }}
+    steps:
+      - name: The commit is on main
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REF: ${{ inputs.ref }}
+        run: |
+          sha=$(gh api "repos/$GITHUB_REPOSITORY/commits/$REF" --jq .sha)
+          where=$(gh api "repos/$GITHUB_REPOSITORY/compare/main...$sha" --jq .status)
+          if [ "$where" != identical ] && [ "$where" != behind ]; then
+            echo "::error::$REF ($sha) is not on main. Releases are built from main only, so merge it first."
+            exit 1
+          fi
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+
   dmg:
+    needs: on-main
     # Each image is built and tested on the kind of Mac it is for. One failing
     # does not stop the other, so a run says everything that is wrong at once.
     strategy:
@@ -39,7 +62,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ inputs.ref }}
+          ref: ${{ needs.on-main.outputs.sha }}
 
       - name: Fetch ONNX Runtime
         if: matrix.arch == 'arm64'

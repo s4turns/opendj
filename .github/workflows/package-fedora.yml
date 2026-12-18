@@ -7,8 +7,8 @@ on:
   workflow_dispatch:
     inputs:
       ref:
-        description: Branch, tag or commit to build
-        default: testing
+        description: Tag or commit to build, which must be on main
+        default: main
         required: true
       fedora:
         description: Fedora release to build for
@@ -19,7 +19,30 @@ permissions:
   contents: read
 
 jobs:
+  # A release comes from main only. Anything else stops here, before a build.
+  # The build gets the commit checked here, not the name, which could move on.
+  on-main:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      sha: ${{ steps.check.outputs.sha }}
+    steps:
+      - name: The commit is on main
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REF: ${{ inputs.ref }}
+        run: |
+          sha=$(gh api "repos/$GITHUB_REPOSITORY/commits/$REF" --jq .sha)
+          where=$(gh api "repos/$GITHUB_REPOSITORY/compare/main...$sha" --jq .status)
+          if [ "$where" != identical ] && [ "$where" != behind ]; then
+            echo "::error::$REF ($sha) is not on main. Releases are built from main only, so merge it first."
+            exit 1
+          fi
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+
   rpm:
+    needs: on-main
     runs-on: ubuntu-latest
     container: fedora:${{ inputs.fedora }}
     timeout-minutes: 90
@@ -29,7 +52,7 @@ jobs:
 
       - uses: actions/checkout@v7
         with:
-          ref: ${{ inputs.ref }}
+          ref: ${{ needs.on-main.outputs.sha }}
 
       # Installs its own build dependencies, builds in Release, runs every
       # test, and packs dist/opendj-<version>-1.fc<N>.x86_64.rpm with a
