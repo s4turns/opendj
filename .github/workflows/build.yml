@@ -144,3 +144,53 @@ jobs:
           else
             scripts/build-macos.sh --test --arch "$ARCH"
           fi
+
+  # Gitea cannot see GitHub's results, so these two jobs tell it: a check on the
+  # commit for each system, such as "github / fedora", pending from the start
+  # and then passed or failed. Only here: a fork has no token, and a pull
+  # request builds a merge commit that Gitea does not have.
+  tell-gitea-started:
+    if: github.repository == 's4turns/opendj' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions: {}
+    steps:
+      - name: Show every system as pending on Gitea
+        env:
+          TOKEN: ${{ secrets.GITEA_STATUS_TOKEN }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          for system in fedora debian windows macos-arm64 macos-x86_64; do
+            curl -fsS -o /dev/null --retry 5 --retry-delay 15 --retry-all-errors \
+              -H "Authorization: token $TOKEN" -H 'Content-Type: application/json' \
+              -d "{\"state\":\"pending\",\"context\":\"github / $system\",\"description\":\"Building on GitHub\",\"target_url\":\"$RUN_URL\"}" \
+              "https://git.interdo.me/api/v1/repos/interdome/opendj/statuses/$GITHUB_SHA"
+          done
+
+  tell-gitea-results:
+    needs: [tell-gitea-started, fedora, debian, windows, macos]
+    if: always() && github.repository == 's4turns/opendj' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: read
+    steps:
+      # Asked of GitHub's API, as "needs" has one result for both Macs.
+      - name: Show each system's result on Gitea
+        env:
+          TOKEN: ${{ secrets.GITEA_STATUS_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs" \
+            --jq '.jobs[] | [.name, .conclusion // "unknown", .html_url] | @tsv' > jobs.tsv
+          while IFS=$'\t' read -r system result url; do
+            case "$system" in
+              fedora|debian|windows|macos-arm64|macos-x86_64) ;;
+              *) continue ;;
+            esac
+            if [ "$result" = success ]; then state=success; else state=failure; fi
+            curl -fsS -o /dev/null --retry 5 --retry-delay 15 --retry-all-errors \
+              -H "Authorization: token $TOKEN" -H 'Content-Type: application/json' \
+              -d "{\"state\":\"$state\",\"context\":\"github / $system\",\"description\":\"GitHub says $result\",\"target_url\":\"$url\"}" \
+              "https://git.interdo.me/api/v1/repos/interdome/opendj/statuses/$GITHUB_SHA"
+          done < jobs.tsv
