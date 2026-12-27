@@ -1,9 +1,10 @@
 # OpenDJ roadmap
 
 Where the project is and what to pick up next. Anything ticked has tests or a verified manual
-check behind it, not just code that compiles. The suite is **618 test cases** in a Windows build
-(`opendj-tests --list-tests`); a few are platform specific, so the count differs a little on Linux
-and macOS. Anything touching audio is
+check behind it, not just code that compiles. The suite is **868 test cases** on an Apple Silicon
+Mac with stems and visuals built in (`opendj-tests --list-tests`); a few are platform specific, so
+the count differs a little on Windows and Linux. GitHub builds and runs all of it on Windows, Fedora,
+Debian and both kinds of Mac for every push. Anything touching audio is
 tested by measuring the output, not by checking that the code ran. Open work is also tracked as
 issues on [git.interdo.me](https://git.interdo.me/interdome/opendj/issues), and the numbers
 below refer to those.
@@ -75,7 +76,7 @@ that was listed after it except video.
 | Settings that survive a restart | ✅ | `src/app/Settings.*` |
 | Broadcasting to Icecast | ✅ | `src/stream/`, verified against a real Icecast 2.4.4 |
 | Broadcasting to YouTube and Twitch | 🚧 | `src/stream/RtmpBroadcaster.*`, `RtmpConnection.*`. The loopback test against ffmpeg's own listener passes 20 runs in 20 on Linux and 5 in 5 on Windows; never tried against a real platform |
-| MilkDrop visuals | ✅ | `src/visual/Visualizer.*`, `src/ui/VisualizerComponent.*`. projectM v4 on an offscreen context, in a window of its own and in the RTMP broadcast. EGL on Linux, WGL on Windows. `NowPlayingOverlay` draws the title and what is coming up over it for 15 seconds |
+| MilkDrop visuals | ✅ | `src/visual/Visualizer.*`, `src/ui/VisualizerComponent.*`. projectM v4 on an offscreen context, in a window of its own and in the RTMP broadcast. EGL on Linux, WGL on Windows, CGL on macOS. `NowPlayingOverlay` draws the title and what is coming up over it for 15 seconds |
 | Karaoke (#8) | ✅ | `src/visual/CdgTrack.*`, `src/ui/KaraokeComponent.*`: CD+G from MP3+G pairs, in a window of its own, following the deck. Checked picture for picture against FFmpeg; not yet with a real disc's rip |
 | Video (#8) | ⬜ | Playing video files, as opposed to drawing visuals. Designed in "Video and karaoke" below, not started |
 
@@ -88,7 +89,8 @@ that was listed after it except video.
 | The controllers from Mixxx, on the hardware (#4) | None of the ten has been touched by anyone yet. Device name hints, tempo direction, platter feel and the lights all need someone with the controller |
 | More controllers (#4) | The Numark Mixtrack Platinum FX, Pioneer DDJ-SB3 and Hercules Inpulse 500 are translated from their scripts. Next of the ones that live almost entirely in Mixxx's JavaScript: Numark Party Mix and DJ2GO2 Touch, Roland DJ-505, Denon MC7000. HID and bulk USB controllers, such as Traktor's S2 and S4, need a layer OpenDJ does not have |
 | Arch | `scripts/build.sh` knows the Arch packages but has never been run there |
-| macOS hardware coverage | Apple Silicon builds, tests and opens with CoreAudio. The DJ-202 works in its Generic USB mode, MIDI and audio both. Intel hardware still needs checking; see Platforms below |
+| Stems while decks play on an 8 GB Mac (#59) | A Core ML separation takes the app from 1.2 GB to about 6 GB, and on a Mac with 8 GB the audio breaks up while it runs. Until that is fixed, prepare stems before playing |
+| macOS hardware coverage | Apple Silicon builds, tests and plays with CoreAudio. The DJ-202 works in its Generic USB mode, MIDI and audio both. Intel Macs build and pass the tests on GitHub's machines, but nobody has played on one; see Platforms below |
 | Video (#8) | Designed in "Video and karaoke" below. Next is `PictureOutput`, which puts karaoke in the broadcast too, then measuring the MJPEG conversion before any video is played |
 | RTMP against a real YouTube or Twitch account | Verified so far only against ffmpeg's own loopback RTMP listener; the handshake has never reached an actual platform |
 
@@ -138,12 +140,12 @@ Some of it is partly there already: pitch bend through the jog wheel's nudge.
 
 | Platform | Builds | Runs | Notes |
 | --- | :---: | :---: | --- |
-| Windows | ✅ | ✅ | MSVC 19.44. Windows Audio low latency mode by default, ASIO opt-in. Visuals on a WGL context, and in a broadcast through a named pipe. No CI job, see below |
+| Windows | ✅ | ✅ | MSVC 19.44. Windows Audio low latency mode by default, ASIO opt-in. Visuals on a WGL context, and in a broadcast through a named pipe. Built and tested on GitHub for every push, see below |
 | Fedora | ✅ | ✅ | Fedora 44, GCC 16, on a DJ-202's own four channel interface through PipeWire's JACK |
 | Debian and Ubuntu | ✅ | ⬜ | Builds and tests in CI; never run on a desktop |
 | Arch | ⬜ | ⬜ | Packages known, untested |
-| macOS Apple Silicon | ✅ | ✅ | Separate `scripts/build-macos.sh`, Apple Clang 21. Native app opens with CoreAudio; 375 CTest entries pass with stems and visuals disabled. The DJ-202 works in Generic USB mode, every pad mode pressed on it. The microphone remains unverified |
-| macOS Intel | ✅ | 🚧 | Universal app contains x86_64 and arm64; all 375 Intel test cases pass through Rosetta on Apple Silicon with stems and visuals disabled. No Intel hardware available |
+| macOS Apple Silicon | ✅ | ✅ | Separate `scripts/build-macos.sh`, Apple Clang 21. Native app with CoreAudio; all 868 test cases pass with stems on Core ML and the visuals on CGL built in. `--metal` draws the window through JUCE's Metal layer, at 60 frames a second. The DJ-202 works in Generic USB mode, every pad mode pressed on it. The microphone remains unverified |
+| macOS Intel | ✅ | 🚧 | An image of its own, without stems, since ONNX Runtime is no longer published for Intel Macs. GitHub builds it and runs the tests on its Intel Macs for every push; nobody has played on one yet |
 
 ## Rules worth knowing before changing the engine
 
@@ -436,6 +438,8 @@ for the platters.
 | The beat grid disappears below two pixels a beat | A grid that cannot be counted only hides the waveform. It also bounds a loop that was unbounded in span, and would otherwise have walked thousands of beats a frame at the wide end |
 | Wheel movement is gathered up before it counts as a rung | A trackpad sends fractions of a notch, and without this the view either did nothing or crossed the whole ladder under a thumb |
 | The value is remembered, and snapped to a rung when read | It is a view preference like the tempo fader ranges, which are already kept. A number typed into the file by hand gives the nearest view that exists rather than nothing |
+| The columns are drawn once into images, which a scrolling view moves (#48) | Drawn a column at a time every frame, each was a call of its own, and on a Mac every call is recorded and played back on the message thread: most of the window's cost. Now a frame of waveform is two image draws, one for the part already played |
+| The images are drawn at full opacity whatever was drawn before | An image is drawn at the opacity of the colour set last. In the scrolling view that was a beat line's, see-through and less so for a bar line, so the waveform dimmed and brightened on every beat |
 
 Across the top of the window, above both decks, `BeatMatchComponent` draws a row per deck on one
 time axis: a tick per beat, the downbeat full height, and one playhead down the middle. In phase
@@ -660,9 +664,9 @@ folders it lands in. This matters more than it looks: 8,027 of Cream of the Crop
 reference a sampler, and a preset that cannot find its image does not fail, it draws wrongly,
 usually as a flat colour where the picture should be.
 
-**Linux and Windows.** The offscreen context is EGL on Linux and WGL on Windows, behind one small
-class with two implementations; everything above it, from the framebuffer to the readback to
-projectM itself, is shared. Windows also needs GLEW, because projectM reaches OpenGL through it
+**Linux, Windows and macOS.** The offscreen context is EGL on Linux, WGL on Windows and CGL on
+macOS, behind one small class with three implementations; everything above it, from the
+framebuffer to the readback to projectM itself, is shared. Windows also needs GLEW, because projectM reaches OpenGL through it
 there and never initialises it, so OpenDJ does, once, before projectM is created.
 
 Live video reaches a broadcast on both. POSIX hands ffmpeg a second pipe on descriptor three;
@@ -671,7 +675,16 @@ ffmpeg the name. Bringing that up also turned up the reason Windows had been rep
 to an unreachable server as live: it had no stderr pipe, so "still running" was all it could check.
 It has one now, read by a thread of its own, and waits for the same `Output #0` the POSIX side does.
 
-macOS is what is left: it needs the CGL equivalent of that context class.
+On macOS (#60) CGL is asked for a 3.2 core profile, which Apple answers with 4.1, without a
+window. Apple has deprecated OpenGL but still ships it, on Apple Silicon and Intel alike. Bringing
+it up changed four things, and all of them apply on every system:
+
+| Change | Why |
+| --- | --- |
+| projectM 4.1.8 is patched as it is fetched, by `cmake/PatchProjectM.cmake` | It drew its finished picture into framebuffer 0, which an offscreen context does not have, so what came back was whichever working buffer was bound last. It now draws into the framebuffer it is handed. It also wrote into buffers the GPU was still reading, which stalls a Mac; those are replaced outright |
+| Frames are read back through two pixel buffers in turn | The thread hands one frame to the GPU and collects the one before, so it never stands still waiting. A preset this machine cannot draw near the frame rate is moved on from |
+| Each frame the visuals take only the newest audio | projectM keeps 576 samples and was fed no more than that a frame, against 1,600 arriving. The queue filled, new audio was dropped, and the picture answered music a third of a second old |
+| The picture is always 1920x1080 | The window is often a projector. A broadcast set smaller has ffmpeg scale the frames on the way to the encoder |
 
 ## Video and karaoke
 
@@ -1123,6 +1136,27 @@ headphones and confirmed that the fix resolved the reported filter-triggered sou
 **Other launch observation.** The launch command built successfully and exited with code 0,
 but also printed `!! killing thread by force !!`. The cause of that warning remains unconfirmed.
 
+## Loading stalled the audio on a small Mac
+
+**Status:** Fixed (#61). Loading four long tracks at once on an 8 GB Mac made the device report
+xruns in the first seconds. The audio thread was not working but waiting: a callback took up to
+48 ms against a budget of five while its thread used 0.2 ms of processor time. A watchdog that saved
+the audio thread's stack caught it in a delay line every time.
+
+The echoes are fed every sample even with the knob down, so that turning one up brings in what just
+played. Four seconds of line goes round once every four seconds and leaves each page of memory alone
+for nearly all of it, and when the decoding took the free memory, the system compressed or swapped
+exactly those pages. The audio thread then waited for each one to come back.
+
+| Decision | Why |
+| --- | --- |
+| The delay lines' memory is locked in when they are prepared | `WiredFloats` maps its own pages and locks them with `mlock`, or `VirtualLock` on Windows; `WiredDelayLine` is JUCE's line with the same arithmetic over it, checked against JUCE's sample for sample. About 19 MB at 48 kHz, for the channel echoes, the master echo, flanger, dry delay and stutter ring, and the stem echo |
+| Where the system refuses, the memory works unlocked | Linux and Windows lock only a few megabytes unless set up for more. Nothing breaks; the protection is simply not there |
+| Loading was left alone | Loading one track at a time, or at a lower priority, did no better beyond chance and made four decks wait twice as long |
+| Tracks themselves are not locked | That would be gigabytes. A playing deck can still read a cold page minutes ahead of the playhead; it was seen once in twenty runs with another program holding 2 GB, and loading single tracks while others play hardly sets it off |
+
+With another program holding 2 GB, 14 runs in 20 had xruns before and 1 in 20 after.
+
 ---
 
 # The Roland DJ-202
@@ -1211,7 +1245,8 @@ A release's files come from three more workflows, each started by hand:
 | Windows and macOS are checked on each push | 0.2.0 was tagged without anyone noticing that it did not compile on Windows (#55). A Windows job was once removed because its runner was a desktop someone works on; GitHub's machines have nobody typing on them |
 | A workflow has to be on `main` to get a button | GitHub lists only the default branch's workflows. So a new or changed packaging workflow goes to `main` as well as `testing`, and takes the commit to build as an input rather than building `main` |
 | The mirror's GitHub token needs the `workflow` scope | GitHub refuses a push that adds or changes a file in `.github/workflows` from a token without it, and the mirror then falls behind |
-| Gitea shows its checks as skipped | They ran on GitHub, or for a pull request on Gitea not at all, since GitHub does not build its branch. A skipped check does not stop a merge, so look at GitHub's for `testing` first |
+| Gitea fetches GitHub's results | Gitea's own copies of the jobs are skipped and count as passing, so a failure on GitHub never showed there. GitHub's machines cannot report to Gitea either, since Cloudflare turns them away as bots, so a timer on the Gitea server asks GitHub for each system's result and puts it on the commit |
+| A green Mac proves nothing for the rest | Apple's compiler accepts code that GCC and MSVC refuse. Four pushes in a row once built on the Macs and broke Windows, Fedora and Debian. Wait for every system's job before calling a change done |
 
 ### Restoring the Windows runner
 
