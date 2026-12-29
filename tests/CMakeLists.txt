@@ -22,6 +22,7 @@ target_sources(opendj-tests PRIVATE
     FramePixels_test.cpp
     Mixer_test.cpp
     WiredDelayLine_test.cpp
+    DriftRing_test.cpp
     MasterEffects_test.cpp
     PluginHost_test.cpp
     PluginSlot_test.cpp
