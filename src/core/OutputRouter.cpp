@@ -94,6 +94,30 @@ void routeOutputs (const juce::AudioBuffer<float>& master,
     }
 }
 
+void routePair (const juce::AudioBuffer<float>& bus,
+                float* const* outputs,
+                int numOutputChannels,
+                int firstChannel,
+                int numSamples) noexcept
+{
+    if (outputs == nullptr || firstChannel < 0 || numSamples <= 0)
+        return;
+
+    numSamples = juce::jmin (numSamples, bus.getNumSamples());
+
+    auto* left = channel (outputs, numOutputChannels, firstChannel);
+    auto* right = channel (outputs, numOutputChannels, firstChannel + 1);
+
+    if (left != nullptr && right == nullptr)
+    {
+        foldToMono (left, bus, numSamples);
+        return;
+    }
+
+    copyChannel (left, bus, 0, numSamples);
+    copyChannel (right, bus, 1, numSamples);
+}
+
 bool cueIsAudible (OutputMode mode, int numOutputChannels) noexcept
 {
     return mode == OutputMode::splitStereo ? numOutputChannels >= 2

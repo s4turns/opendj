@@ -43,6 +43,16 @@ void routeOutputs (const juce::AudioBuffer<float>& master,
                    int numSamples,
                    OutputMode mode) noexcept;
 
+/** Writes a stereo bus to the pair of outputs starting at `firstChannel`,
+    such as the booth on outputs 5 and 6 (#66). With only the first of the two,
+    both sides are halved into it. The same care as routeOutputs: nothing past
+    the block or the device's channels, and no NaN reaches the driver. */
+void routePair (const juce::AudioBuffer<float>& bus,
+                float* const* outputs,
+                int numOutputChannels,
+                int firstChannel,
+                int numSamples) noexcept;
+
 /** Whether the cue bus can actually be heard, given a mode and a device.
 
     The honest version of "has a cue output": separate pairs need four outputs,

@@ -756,3 +756,243 @@ TEST_CASE ("where the music is on its grid is the deck the room hears's", "[engi
     if (const auto analysis = louder.getAnalysis(); analysis == nullptr || ! analysis->hasTempo())
         REQUIRE (engine.getBeatPosition().deck == -1);
 }
+
+//==============================================================================
+// A device for each role (#66).
+
+#include "FakeAudioDevice.h"
+
+namespace
+{
+    using opendj::DeviceEndpoint;
+    using opendj::testing::FakeAudioDevice;
+    using Place = AudioEngine::DevicePlace;
+
+    /** An engine on a six output device, and fake devices for the rest. */
+    struct RoleHarness
+    {
+        RoleHarness()
+        {
+            h.engine.setOutputDeviceOpener (devices.opener());
+
+            for (auto& channel : storage)
+                channel.assign ((size_t) blockSize, 0.0f);
+
+            for (size_t i = 0; i < storage.size(); ++i)
+                outputs[i] = storage[i].data();
+        }
+
+        /** Renders blocks, each followed by a callback of every other device,
+            and answers the loudest sample of the last block on an output. */
+        float render (int outputChannel, int blocks = 24)
+        {
+            for (int block = 0; block < blocks; ++block)
+            {
+                h.engine.renderNextBlock (outputs.data(), (int) outputs.size(), blockSize);
+                devices.tickAll();
+            }
+
+            return peakOf (storage[(size_t) outputChannel]);
+        }
+
+        static float peakOf (const std::vector<float>& samples)
+        {
+            float peak = 0.0f;
+
+            for (auto v : samples)
+                peak = juce::jmax (peak, std::abs (v));
+
+            return peak;
+        }
+
+        /** The loudest of the last block an other device played on a channel. */
+        float played (const juce::String& device, int channel)
+        {
+            auto* d = devices.device (device);
+            return d == nullptr ? -1.0f : peakOf (d->lastPlayed (channel, (size_t) blockSize));
+        }
+
+        Harness h;
+        FakeAudioDevice::Registry devices;
+        std::array<std::vector<float>, 6> storage;
+        std::array<float*, 6> outputs {};
+    };
+
+    DeviceEndpoint::Choice fake (const juce::String& name) { return { "Fake", name, 0 }; }
+}
+
+TEST_CASE ("headphones on a device of their own hear the cue, and the master device's pair goes quiet", "[engine][roles]")
+{
+    ScopedJuce scoped;
+    ToneFile tone;
+    RoleHarness r;
+    r.devices.plugIn ("Headset");
+
+    auto& deck = r.h.engine.getDeck (0);
+    REQUIRE (deck.loadFile (tone.get()));
+    r.h.engine.getMixer().setCueGain (1.0f);
+    r.h.engine.getMixer().setCueMix (0.0f);
+    deck.startPreview (0.5);
+
+    REQUIRE (r.h.engine.setHeadphonesPlace (Place::ownDevice, fake ("Headset")).isEmpty());
+    CHECK (r.h.engine.hasCueOutput());
+
+    r.render (0, 40);
+    CHECK (r.played ("Headset", 0) > 0.1f);
+    CHECK (r.played ("Headset", 1) > 0.1f);
+    CHECK (r.render (2, 1) == 0.0f);
+    CHECK (r.render (3, 1) == 0.0f);
+    CHECK (r.render (0, 1) == 0.0f);
+
+    // Back on the master device, the cue is on 3 and 4 again.
+    r.h.engine.setHeadphonesPlace (Place::masterDevice);
+    CHECK (r.render (2) > 0.1f);
+    CHECK (r.h.engine.getHeadphonesEndpoint().getState() == DeviceEndpoint::State::off);
+}
+
+TEST_CASE ("headphones placed nowhere hear nothing, and the split is not made", "[engine][roles]")
+{
+    ScopedJuce scoped;
+    ToneFile tone;
+    RoleHarness r;
+    r.h.loadAndPlay (0, tone.get());
+    r.h.engine.getMixer().setCueMix (1.0f);     // the master in the headphones
+    r.h.engine.setOutputMode (OutputMode::splitStereo);
+
+    r.h.engine.setHeadphonesPlace (Place::none);
+    CHECK_FALSE (r.h.engine.hasCueOutput());
+
+    // Stereo master on 1 and 2, not the split's mono master and cue.
+    CHECK (r.render (0) > 0.1f);
+    CHECK (r.render (1) > 0.1f);
+    CHECK (r.render (2, 1) == 0.0f);
+    CHECK (r.render (3, 1) == 0.0f);
+}
+
+TEST_CASE ("the booth on a pair of the master device is the master at its own level", "[engine][roles]")
+{
+    ScopedJuce scoped;
+    ToneFile tone;
+    RoleHarness r;
+    r.h.loadAndPlay (0, tone.get());
+
+    REQUIRE (r.h.engine.setBoothPlace (Place::masterDevice, 4).isEmpty());
+    r.h.engine.setBoothLevel (0.5f);
+
+    r.render (0, 40);
+    const auto& master = r.storage[0];
+    const auto& booth = r.storage[4];
+
+    float worst = 0.0f;
+
+    for (size_t i = 0; i < master.size(); ++i)
+        worst = juce::jmax (worst, std::abs (booth[i] - 0.5f * master[i]));
+
+    CHECK (RoleHarness::peakOf (master) > 0.1f);
+    CHECK (worst < 1.0e-6f);
+    CHECK (RoleHarness::peakOf (r.storage[5]) > 0.05f);
+}
+
+TEST_CASE ("the booth is delayed by what it is asked to be, to the sample", "[engine][roles]")
+{
+    ScopedJuce scoped;
+    ToneFile tone;
+    RoleHarness r;
+    r.h.loadAndPlay (0, tone.get());
+
+    r.h.engine.setBoothPlace (Place::masterDevice, 4);
+    r.h.engine.setBoothDelay (0.010);      // 480 samples
+
+    // Two blocks in a row, so the delayed booth can be lined up with the
+    // master across the boundary.
+    r.render (0, 40);
+    std::vector<float> master (r.storage[0]), booth (r.storage[4]);
+    r.render (0, 1);
+    master.insert (master.end(), r.storage[0].begin(), r.storage[0].end());
+    booth.insert (booth.end(), r.storage[4].begin(), r.storage[4].end());
+
+    float worst = 0.0f;
+
+    for (size_t i = 480; i < master.size(); ++i)
+        worst = juce::jmax (worst, std::abs (booth[i] - master[i - 480]));
+
+    CHECK (worst < 1.0e-6f);
+}
+
+TEST_CASE ("the booth leaves a pair the headphones have alone", "[engine][roles]")
+{
+    ScopedJuce scoped;
+    ToneFile tone;
+    RoleHarness r;
+    auto& deck = r.h.engine.getDeck (0);
+    REQUIRE (deck.loadFile (tone.get()));
+    r.h.engine.getMixer().setCueGain (1.0f);
+    r.h.engine.getMixer().setCueMix (0.0f);
+    deck.startPreview (0.5);
+
+    // The headphones are on 3 and 4 of this device, and the booth asks for
+    // them too: the headphones keep them, and hear the preview, not the room.
+    r.h.engine.setBoothPlace (Place::masterDevice, 2);
+    CHECK (r.render (2) > 0.1f);
+
+    // With the master silent, the booth would have put silence there.
+    CHECK (r.render (0, 1) == 0.0f);
+}
+
+TEST_CASE ("the booth on a device of its own plays the master", "[engine][roles]")
+{
+    ScopedJuce scoped;
+    ToneFile tone;
+    RoleHarness r;
+    r.devices.plugIn ("Booth monitor");
+    r.h.loadAndPlay (0, tone.get());
+
+    REQUIRE (r.h.engine.setBoothPlace (Place::ownDevice, 2, fake ("Booth monitor")).isEmpty());
+
+    r.render (0, 40);
+    CHECK (r.played ("Booth monitor", 0) > 0.1f);
+    CHECK (r.played ("Booth monitor", 1) > 0.1f);
+
+    // And nothing on this device's spare pairs.
+    CHECK (RoleHarness::peakOf (r.storage[4]) == 0.0f);
+}
+
+TEST_CASE ("unplugging the headphones' device changes nothing the room hears", "[engine][roles]")
+{
+    ScopedJuce scoped;
+    ToneFile tone;
+
+    // The same track on two engines, one with headphones on a device of
+    // their own that is unplugged halfway: the master is the same to the
+    // sample throughout.
+    RoleHarness withHeadset, without;
+    withHeadset.devices.plugIn ("Headset");
+    withHeadset.h.loadAndPlay (0, tone.get());
+    without.h.loadAndPlay (0, tone.get());
+    withHeadset.h.engine.getMixer().setCueMix (1.0f);
+    REQUIRE (withHeadset.h.engine.setHeadphonesPlace (Place::ownDevice, fake ("Headset")).isEmpty());
+
+    float worst = 0.0f;
+    const auto now = opendj::DriftRing<>::now();
+
+    for (int block = 0; block < 60; ++block)
+    {
+        if (block == 30)
+        {
+            withHeadset.devices.unplug ("Headset");
+            withHeadset.h.engine.checkOutputDevices (now + DeviceEndpoint::silenceBeforeLost + 0.1);
+        }
+
+        // After the unplug the fake is gone and no longer ticks.
+        withHeadset.render (0, 1);
+        without.render (0, 1);
+
+        for (size_t i = 0; i < (size_t) blockSize; ++i)
+            worst = juce::jmax (worst, std::abs (withHeadset.storage[0][i] - without.storage[0][i]));
+    }
+
+    CHECK (withHeadset.h.engine.getHeadphonesEndpoint().getState() == DeviceEndpoint::State::lost);
+    CHECK_FALSE (withHeadset.h.engine.hasCueOutput());
+    CHECK (RoleHarness::peakOf (without.storage[0]) > 0.1f);
+    CHECK (worst == 0.0f);
+}

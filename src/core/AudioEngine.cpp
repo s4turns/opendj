@@ -142,6 +142,11 @@ void AudioEngine::stop()
     deviceManager.removeAudioCallback (this);
     deviceManager.closeAudioDevice();
 
+    // The other devices only read their rings, but they go too, and what was
+    // chosen for them is kept for the settings.
+    headphonesOut.close();
+    boothOut.close();
+
     // Then the background work, which reaches the decks and the sampler.
     // Waiting here is the point: a decode still running when the decks are
     // freed is the same crash by a different route.
@@ -888,9 +893,12 @@ juce::String AudioEngine::getDeviceDescription() const
                 << "  |  " << bufferSize << " samples"
                 << "  |  " << juce::String (latencyMs, 1) << " ms out"
                 << "  |  cue bus: "
-                << (! hasCueOutput()                             ? "unavailable"
-                  : getOutputMode() == OutputMode::splitStereo   ? "split across outputs 1-2"
-                                                                 : "outputs 3-4");
+                << (getHeadphonesPlace() == DevicePlace::ownDevice
+                        ? "\"" + headphonesOut.getChoice().deviceName + "\""
+                            + (hasCueOutput() ? juce::String() : juce::String (" (not playing)"))
+                  : ! hasCueOutput()                             ? juce::String ("unavailable")
+                  : getOutputMode() == OutputMode::splitStereo   ? juce::String ("split across outputs 1-2")
+                                                                 : juce::String ("outputs 3-4"));
 
     return description;
 }
@@ -916,6 +924,24 @@ void AudioEngine::prepareToPlay (double sampleRate, int blockSize)
     // mic must not hear can be pointed at silence.
     inputBuffer.setSize (maxInputChannels + 1, blockSize, false, true, true);
     inputBuffer.clear();
+
+    boothBuffer.setSize (2, blockSize, false, true, true);
+
+    const juce::dsp::ProcessSpec stereo { preparedSampleRate, (juce::uint32) juce::jmax (1, blockSize), 2 };
+
+    for (auto* line : { &boothDelay, &headphonesDelay })
+    {
+        line->setMaximumDelayInSamples ((int) std::ceil (maxOutputDelay * preparedSampleRate) + 1);
+        line->prepare (stereo);
+        line->reset();
+    }
+
+    boothGain.reset (preparedSampleRate, 0.05);
+    boothGain.setCurrentAndTargetValue (boothLevel.load (std::memory_order_relaxed));
+
+    // The other devices are fed at this rate and block size.
+    headphonesOut.setMasterFormat (preparedSampleRate, blockSize);
+    boothOut.setMasterFormat (preparedSampleRate, blockSize);
 
     for (auto& deck : decks)
         deck->prepare (sampleRate, blockSize);
@@ -1098,8 +1124,152 @@ void AudioEngine::renderNextBlock (float* const* outputs, int numOutputChannels,
     // And the lights, which only want to know how loud it is.
     lights.writeAudio (tap, numSamples);
 
-    routeOutputs (masterView, cueView, outputs, numOutputChannels, numSamples,
-                  outputMode.load (std::memory_order_relaxed));
+    // The headphones, where they are not on this device, and the booth (#66).
+    // Endpoints are written whatever state their device is in: a write that
+    // cannot go anywhere is dropped there, and costs a check.
+    const auto writeTime = DriftRing<>::now();
+    const auto headphonesWhere = headphonesPlace.load (std::memory_order_relaxed);
+    auto mode = outputMode.load (std::memory_order_relaxed);
+
+    if (headphonesWhere != DevicePlace::masterDevice)
+    {
+        if (headphonesWhere == DevicePlace::ownDevice)
+        {
+            delayInPlace (headphonesDelay, cueView, numSamples,
+                          headphonesDelaySeconds.load (std::memory_order_relaxed), preparedSampleRate);
+            headphonesOut.write (cueView.getArrayOfReadPointers(), numSamples, writeTime);
+        }
+
+        // Nothing for the headphones on this device, and no split to make.
+        cueView.clear();
+        mode = OutputMode::separatePairs;
+    }
+    else if (headphonesDelaySeconds.load (std::memory_order_relaxed) > 0.0)
+    {
+        delayInPlace (headphonesDelay, cueView, numSamples,
+                      headphonesDelaySeconds.load (std::memory_order_relaxed), preparedSampleRate);
+    }
+
+    routeOutputs (masterView, cueView, outputs, numOutputChannels, numSamples, mode);
+
+    const auto boothWhere = boothPlace.load (std::memory_order_relaxed);
+
+    if (boothWhere != DevicePlace::none)
+    {
+        // What the room hears, as the recorder and the broadcast take it,
+        // less the mic if the mic is kept out of the speakers.
+        juce::AudioBuffer<float> boothView (boothBuffer.getArrayOfWritePointers(), 2, numSamples);
+
+        for (int ch = 0; ch < 2; ++ch)
+            boothView.copyFrom (ch, 0, masterView, ch, 0, numSamples);
+
+        boothGain.setTargetValue (boothLevel.load (std::memory_order_relaxed));
+        boothGain.applyGain (boothView, numSamples);
+        delayInPlace (boothDelay, boothView, numSamples,
+                      boothDelaySeconds.load (std::memory_order_relaxed), preparedSampleRate);
+
+        if (boothWhere == DevicePlace::ownDevice)
+        {
+            boothOut.write (boothView.getArrayOfReadPointers(), numSamples, writeTime);
+        }
+        else
+        {
+            // A pair the headphones have on this device stays theirs.
+            const auto first = boothFirstChannel.load (std::memory_order_relaxed);
+            const auto cueHere = headphonesWhere == DevicePlace::masterDevice;
+            const auto takenByCue = cueHere && (mode == OutputMode::splitStereo ? first < 2
+                                                                                 : first < 4 && first + 1 >= 2);
+
+            if (first >= 2 && ! takenByCue)
+                routePair (boothView, outputs, numOutputChannels, first, numSamples);
+        }
+    }
+}
+
+void AudioEngine::delayInPlace (WiredDelayLine<juce::dsp::DelayLineInterpolationTypes::None>& line,
+                                juce::AudioBuffer<float>& bus, int numSamples, double seconds,
+                                double sampleRate) noexcept
+{
+    const auto samples = (float) juce::jlimit (0, line.getMaximumDelayInSamples(),
+                                               (int) std::lround (seconds * sampleRate));
+    line.setDelay (samples);
+
+    for (int ch = 0; ch < juce::jmin (2, bus.getNumChannels()); ++ch)
+    {
+        auto* data = bus.getWritePointer (ch);
+
+        for (int i = 0; i < numSamples; ++i)
+        {
+            line.pushSample (ch, data[i]);
+            data[i] = line.popSample (ch);
+        }
+    }
+}
+
+//==============================================================================
+
+DeviceEndpoint::Opener AudioEngine::makeDeviceOpener()
+{
+    return [this] (const DeviceEndpoint::Choice& choice, juce::String& error) -> std::unique_ptr<juce::AudioIODevice>
+    {
+        for (auto* type : deviceManager.getAvailableDeviceTypes())
+        {
+            if (type->getTypeName() != choice.typeName)
+                continue;
+
+            // A device plugged in since the last look may not be listed yet.
+            if (! type->getDeviceNames (false).contains (choice.deviceName))
+                type->scanForDevices();
+
+            if (! type->getDeviceNames (false).contains (choice.deviceName))
+            {
+                error = "\"" + choice.deviceName + "\" is not connected";
+                return nullptr;
+            }
+
+            // The engine's own device is not opened a second time: a bus
+            // meant for it belongs on it, through the output mode or a pair.
+            if (auto* current = deviceManager.getCurrentAudioDevice();
+                current != nullptr && current->getTypeName() == choice.typeName
+                && current->getName() == choice.deviceName)
+            {
+                error = "\"" + choice.deviceName + "\" is already the master device";
+                return nullptr;
+            }
+
+            return std::unique_ptr<juce::AudioIODevice> (type->createDevice (choice.deviceName, {}));
+        }
+
+        error = "No " + choice.typeName + " devices on this system";
+        return nullptr;
+    };
+}
+
+void AudioEngine::setOutputDeviceOpener (DeviceEndpoint::Opener opener)
+{
+    headphonesOut.setOpener (opener);
+    boothOut.setOpener (std::move (opener));
+}
+
+juce::String AudioEngine::setHeadphonesPlace (DevicePlace place, const DeviceEndpoint::Choice& device)
+{
+    const auto error = headphonesOut.choose (place == DevicePlace::ownDevice ? device : DeviceEndpoint::Choice {});
+    headphonesPlace.store (place, std::memory_order_relaxed);
+    return error;
+}
+
+juce::String AudioEngine::setBoothPlace (DevicePlace place, int firstChannel, const DeviceEndpoint::Choice& device)
+{
+    boothFirstChannel.store (juce::jmax (2, firstChannel), std::memory_order_relaxed);
+    const auto error = boothOut.choose (place == DevicePlace::ownDevice ? device : DeviceEndpoint::Choice {});
+    boothPlace.store (place, std::memory_order_relaxed);
+    return error;
+}
+
+void AudioEngine::checkOutputDevices (double nowSeconds)
+{
+    headphonesOut.checkHealth (nowSeconds);
+    boothOut.checkHealth (nowSeconds);
 }
 
 //==============================================================================
@@ -1432,6 +1602,7 @@ void AudioEngine::updateLink()
 void AudioEngine::timerCallback()
 {
     updateLink();
+    checkOutputDevices (DriftRing<>::now());
 
     if (++timerTicks % ticksPerSweep != 0)
         return;

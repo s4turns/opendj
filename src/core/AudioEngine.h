@@ -17,7 +17,9 @@
 #include "core/MicInput.h"
 #include "core/TimecodeInput.h"
 #include "core/Mixer.h"
+#include "core/DeviceEndpoint.h"
 #include "core/OutputRouter.h"
+#include "core/WiredDelayLine.h"
 #include "core/Sampler.h"
 #include "core/RealtimeStats.h"
 #include "core/SetRecorder.h"
@@ -332,11 +334,64 @@ public:
     }
 
     /** True when the cue bus can be heard: four outputs on separate pairs, or
-        two on a split. */
+        two on a split, or headphones on a device of their own that is playing. */
     bool hasCueOutput() const noexcept
     {
-        return cueIsAudible (getOutputMode(), getNumOutputChannels());
+        switch (getHeadphonesPlace())
+        {
+            case DevicePlace::masterDevice: return cueIsAudible (getOutputMode(), getNumOutputChannels());
+            case DevicePlace::ownDevice:    return headphonesOut.getState() == DeviceEndpoint::State::running;
+            case DevicePlace::none:         break;
+        }
+
+        return false;
     }
+
+    //==========================================================================
+    // A device for each role (#66).
+
+    /** Where a bus plays: on the engine's own device as before, on a device
+        of its own through an DeviceEndpoint, or nowhere. */
+    enum class DevicePlace { masterDevice, ownDevice, none };
+
+    /** The headphones: on the engine's device they follow the output mode,
+        outputs 3 and 4 or the split. On their own device those outputs of the
+        engine's device stay silent, and a split is not made, since the master
+        no longer has anything to share its pair with. The device is opened
+        here, on the message thread; the error says why it could not be. */
+    juce::String setHeadphonesPlace (DevicePlace place, const DeviceEndpoint::Choice& device = {});
+    DevicePlace getHeadphonesPlace() const noexcept { return headphonesPlace.load (std::memory_order_relaxed); }
+    DeviceEndpoint& getHeadphonesEndpoint() noexcept { return headphonesOut; }
+
+    /** The booth: a copy of the master, with its own level and delay, for
+        the monitor next to the DJ. On the engine's device it takes the pair
+        starting at `firstChannel`, from the third output on; a pair the
+        headphones are using stays theirs. */
+    juce::String setBoothPlace (DevicePlace place, int firstChannel = 2, const DeviceEndpoint::Choice& device = {});
+    DevicePlace getBoothPlace() const noexcept { return boothPlace.load (std::memory_order_relaxed); }
+    int getBoothFirstChannel() const noexcept { return boothFirstChannel.load (std::memory_order_relaxed); }
+    DeviceEndpoint& getBoothEndpoint() noexcept { return boothOut; }
+
+    /** The booth's level, as a gain from 0 to 1 against the master. */
+    void setBoothLevel (float gain) noexcept { boothLevel.store (juce::jlimit (0.0f, 1.0f, gain), std::memory_order_relaxed); }
+    float getBoothLevel() const noexcept { return boothLevel.load (std::memory_order_relaxed); }
+
+    /** How much later the booth and the headphones play, up to maxOutputDelay
+        seconds: to line the booth up with the main speakers' sound arriving
+        from across the room, or headphones on a faster device with the master. */
+    static constexpr double maxOutputDelay = 0.050;
+    void setBoothDelay (double seconds) noexcept { boothDelaySeconds.store (juce::jlimit (0.0, maxOutputDelay, seconds), std::memory_order_relaxed); }
+    double getBoothDelay() const noexcept { return boothDelaySeconds.load (std::memory_order_relaxed); }
+    void setHeadphonesDelay (double seconds) noexcept { headphonesDelaySeconds.store (juce::jlimit (0.0, maxOutputDelay, seconds), std::memory_order_relaxed); }
+    double getHeadphonesDelay() const noexcept { return headphonesDelaySeconds.load (std::memory_order_relaxed); }
+
+    /** How the endpoints open a device. The engine's own looks the name up
+        among the device manager's types; tests hand in a device of their own. */
+    void setOutputDeviceOpener (DeviceEndpoint::Opener opener);
+
+    /** Looks after the endpoints: notices one that has gone and reopens one
+        that has come back. The engine's timer calls this; so can a test. */
+    void checkOutputDevices (double nowSeconds);
 
     //==========================================================================
     // Driving the engine directly. The device callback is one caller of these
@@ -434,6 +489,23 @@ private:
     // speakers, and the device's inputs, copied before the outputs are cleared.
     juce::AudioBuffer<float> recordingBuffer;
     juce::AudioBuffer<float> inputBuffer;
+
+    // The booth's copy of the master, and the two delays (#66).
+    juce::AudioBuffer<float> boothBuffer;
+    WiredDelayLine<juce::dsp::DelayLineInterpolationTypes::None> boothDelay, headphonesDelay;
+    juce::SmoothedValue<float> boothGain;
+
+    /** Delays a stereo bus in place by `seconds`, rounded to a sample. */
+    static void delayInPlace (WiredDelayLine<juce::dsp::DelayLineInterpolationTypes::None>& line,
+                              juce::AudioBuffer<float>& bus, int numSamples, double seconds, double sampleRate) noexcept;
+
+    DeviceEndpoint::Opener makeDeviceOpener();
+    DeviceEndpoint headphonesOut { makeDeviceOpener() }, boothOut { makeDeviceOpener() };
+    std::atomic<DevicePlace> headphonesPlace { DevicePlace::masterDevice };
+    std::atomic<DevicePlace> boothPlace { DevicePlace::none };
+    std::atomic<int> boothFirstChannel { 2 };
+    std::atomic<float> boothLevel { 1.0f };
+    std::atomic<double> boothDelaySeconds { 0.0 }, headphonesDelaySeconds { 0.0 };
 
     std::atomic<int> deviceOutputChannels { 0 };
     std::atomic<int> deviceInputChannels { 0 };
