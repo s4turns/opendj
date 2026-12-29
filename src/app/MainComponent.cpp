@@ -13,6 +13,7 @@
 #include "ui/PaintStats.h"
 #include "ui/WindowLayer.h"
 
+#include "ui/AudioRolesComponent.h"
 #include "ui/KeyboardSetupComponent.h"
 #include "ui/LightsComponent.h"
 #include "ui/TimecodeSetupComponent.h"
@@ -1117,15 +1118,24 @@ void MainComponent::showAudioSettings()
         std::function<void()> onControlRecords;
     };
 
-    auto content = std::make_unique<AudioSetup> (engine);
-    content->setSize (520, 576);
-    content->onControlRecords = [this]
+    auto device = std::make_unique<AudioSetup> (engine);
+    device->onControlRecords = [this]
     {
         if (timecodeWindow != nullptr)
             timecodeWindow->toFront (true);
         else
             timecodeWindow = TimecodeSetupComponent::show (engine);
     };
+
+    // The master device on one page, and where everything else goes on the
+    // other (#66): the headphones, a booth, the mic and the aux, each on the
+    // master device or a device of its own.
+    const juce::Colour page (0xff1c1c22);
+    auto content = std::make_unique<juce::TabbedComponent> (juce::TabbedButtonBar::TabsAtTop);
+    content->setTabBarDepth (28);
+    content->addTab ("Device", page, device.release(), true);
+    content->addTab ("Roles", page, new AudioRolesComponent (engine), true);
+    content->setSize (520, 606);
 
     juce::DialogWindow::LaunchOptions options;
     options.content.setOwned (content.release());

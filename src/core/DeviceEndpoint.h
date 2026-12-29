@@ -125,6 +125,14 @@ public:
     /** The times the ring ran dry and silence was played or heard. */
     int getDropouts() const noexcept { return ring.getUnderruns(); }
 
+    /** The times a block did not fit and was dropped, and the times a backlog
+        was skipped: like a dropout, each is a click. */
+    int getDrops() const noexcept { return ring.getDrops(); }
+    int getSkips() const noexcept { return ring.getSkips(); }
+
+    /** How far the two clocks have been found to disagree, as a fraction. */
+    double getClockCorrection() const noexcept { return ring.getCorrection(); }
+
     /** The rate this device opened at, or 0 with none. */
     double getDeviceSampleRate() const noexcept { return deviceRate.load (std::memory_order_relaxed); }
 

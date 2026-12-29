@@ -390,10 +390,12 @@ public:
     juce::String setMicPlace (DevicePlace place, const DeviceEndpoint::Choice& device = {});
     DevicePlace getMicPlace() const noexcept { return micPlace.load (std::memory_order_relaxed); }
     DeviceEndpoint& getMicEndpoint() noexcept { return micIn; }
+    const DeviceEndpoint& getMicEndpoint() const noexcept { return micIn; }
 
     juce::String setAuxPlace (DevicePlace place, const DeviceEndpoint::Choice& device = {});
     DevicePlace getAuxPlace() const noexcept { return auxPlace.load (std::memory_order_relaxed); }
     DeviceEndpoint& getAuxEndpoint() noexcept { return auxIn; }
+    const DeviceEndpoint& getAuxEndpoint() const noexcept { return auxIn; }
 
     /** How the endpoints open a device. The engine's own looks the name up
         among the device manager's types; tests hand in a device of their own. */

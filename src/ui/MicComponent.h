@@ -56,6 +56,8 @@ private:
 
     /** Steps on to the next pair the device offers, round to the first. */
     void nextInputPair();
+    DevicePlace placeOf() const;
+    const DeviceEndpoint& endpointOf() const;
 
     AudioEngine& engine;
     MicInput& input;

@@ -439,6 +439,7 @@ target_sources(OpenDJ PRIVATE
     src/ui/MasterFxComponent.cpp
     src/ui/SamplerComponent.cpp
     src/ui/MicComponent.cpp
+    src/ui/AudioRolesComponent.cpp
     src/ui/VisualizerComponent.cpp
     src/ui/NowPlayingOverlay.cpp
     src/ui/PlaylistComponent.cpp)

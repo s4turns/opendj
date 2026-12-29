@@ -63,7 +63,22 @@ MicComponent::MicComponent (AudioEngine& engineToUse, MicInput& inputToShow, con
         if (! on || onMessage == nullptr)
             return;
 
-        if (engine.getNumInputChannels() == 0)
+        // On a device of its own, or nowhere, the pairs of the master device
+        // have nothing to do with it (#66).
+        if (const auto place = placeOf(); place == DevicePlace::none)
+            onMessage ("The " + name.toLowerCase() + " is on, but it is set to hear nothing. "
+                       "Give it a device on the Roles page of Audio setup.");
+        else if (place == DevicePlace::ownDevice)
+        {
+            const auto& endpoint = endpointOf();
+
+            if (endpoint.getState() != DeviceEndpoint::State::running)
+                onMessage ("The " + name.toLowerCase() + " is on, but "
+                           + (endpoint.getProblem().isNotEmpty() ? endpoint.getProblem()
+                                                                 : "\"" + endpoint.getChoice().deviceName + "\" is not open")
+                           + ". It will be heard as soon as the device is back.");
+        }
+        else if (engine.getNumInputChannels() == 0)
             onMessage ("The " + name.toLowerCase() + " is on, but no input is selected. Choose one in Audio setup.");
         else if (2 * input.getInputPair() >= engine.getNumInputChannels())
             onMessage ("The " + name.toLowerCase() + " is on, but the device has no inputs "
@@ -158,8 +173,22 @@ void MicComponent::resized()
     routingButton.setBounds (area.reduced (2, 6));
 }
 
+DevicePlace MicComponent::placeOf() const
+{
+    return &input == &engine.getAux() ? engine.getAuxPlace() : engine.getMicPlace();
+}
+
+const DeviceEndpoint& MicComponent::endpointOf() const
+{
+    return &input == &engine.getAux() ? engine.getAuxEndpoint() : engine.getMicEndpoint();
+}
+
 void MicComponent::nextInputPair()
 {
+    // A device of its own is heard from the pair chosen in Audio setup.
+    if (placeOf() != DevicePlace::masterDevice)
+        return;
+
     // Up to the pairs the device has on, and always at least the first, so
     // the button still says something useful before any input is chosen.
     const auto pairs = juce::jlimit (1, AudioEngine::maxInputChannels / 2,
@@ -191,10 +220,15 @@ void MicComponent::updateControls()
     auto& mic = input;
 
     const auto first = 2 * mic.getInputPair() + 1;
-    const auto pairText = "In " + juce::String (first) + "-" + juce::String (first + 1);
+    const auto onMaster = placeOf() == DevicePlace::masterDevice;
+    const auto pairText = onMaster ? "In " + juce::String (first) + "-" + juce::String (first + 1)
+                                   : juce::String (placeOf() == DevicePlace::none ? "None" : "Own");
 
     if (inputButton.getButtonText() != pairText)
         inputButton.setButtonText (pairText);
+
+    if (inputButton.isEnabled() != onMaster)
+        inputButton.setEnabled (onMaster);
 
     if (onButton.getToggleState() != mic.isEnabled())
         onButton.setToggleState (mic.isEnabled(), juce::dontSendNotification);
