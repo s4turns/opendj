@@ -350,9 +350,7 @@ public:
     //==========================================================================
     // A device for each role (#66).
 
-    /** Where a bus plays: on the engine's own device as before, on a device
-        of its own through an DeviceEndpoint, or nowhere. */
-    enum class DevicePlace { masterDevice, ownDevice, none };
+    using DevicePlace = opendj::DevicePlace;
 
     /** The headphones: on the engine's device they follow the output mode,
         outputs 3 and 4 or the split. On their own device those outputs of the
@@ -385,13 +383,25 @@ public:
     void setHeadphonesDelay (double seconds) noexcept { headphonesDelaySeconds.store (juce::jlimit (0.0, maxOutputDelay, seconds), std::memory_order_relaxed); }
     double getHeadphonesDelay() const noexcept { return headphonesDelaySeconds.load (std::memory_order_relaxed); }
 
+    /** The mic and the aux: on the engine's device they read its inputs as
+        before, by the pair each has chosen; on a device of their own they read
+        the pair chosen on that device, through a DeviceEndpoint; placed
+        nowhere they hear nothing. */
+    juce::String setMicPlace (DevicePlace place, const DeviceEndpoint::Choice& device = {});
+    DevicePlace getMicPlace() const noexcept { return micPlace.load (std::memory_order_relaxed); }
+    DeviceEndpoint& getMicEndpoint() noexcept { return micIn; }
+
+    juce::String setAuxPlace (DevicePlace place, const DeviceEndpoint::Choice& device = {});
+    DevicePlace getAuxPlace() const noexcept { return auxPlace.load (std::memory_order_relaxed); }
+    DeviceEndpoint& getAuxEndpoint() noexcept { return auxIn; }
+
     /** How the endpoints open a device. The engine's own looks the name up
         among the device manager's types; tests hand in a device of their own. */
-    void setOutputDeviceOpener (DeviceEndpoint::Opener opener);
+    void setDeviceOpener (DeviceEndpoint::Opener opener);
 
     /** Looks after the endpoints: notices one that has gone and reopens one
         that has come back. The engine's timer calls this; so can a test. */
-    void checkOutputDevices (double nowSeconds);
+    void checkEndpoints (double nowSeconds);
 
     //==========================================================================
     // Driving the engine directly. The device callback is one caller of these
@@ -500,7 +510,14 @@ private:
                               juce::AudioBuffer<float>& bus, int numSamples, double seconds, double sampleRate) noexcept;
 
     DeviceEndpoint::Opener makeDeviceOpener();
-    DeviceEndpoint headphonesOut { makeDeviceOpener() }, boothOut { makeDeviceOpener() };
+    DeviceEndpoint headphonesOut { DeviceEndpoint::Direction::output, makeDeviceOpener() };
+    DeviceEndpoint boothOut { DeviceEndpoint::Direction::output, makeDeviceOpener() };
+    DeviceEndpoint micIn { DeviceEndpoint::Direction::input, makeDeviceOpener() };
+    DeviceEndpoint auxIn { DeviceEndpoint::Direction::input, makeDeviceOpener() };
+    std::atomic<DevicePlace> micPlace { DevicePlace::masterDevice }, auxPlace { DevicePlace::masterDevice };
+
+    // What the mic and the aux heard on devices of their own, this block.
+    juce::AudioBuffer<float> micDeviceBuffer, auxDeviceBuffer;
     std::atomic<DevicePlace> headphonesPlace { DevicePlace::masterDevice };
     std::atomic<DevicePlace> boothPlace { DevicePlace::none };
     std::atomic<int> boothFirstChannel { 2 };

@@ -124,6 +124,20 @@ namespace
         return {};
     }
 
+    juce::var roleToVar (const AudioRoleSettings& role)
+    {
+        auto entry = std::make_unique<juce::DynamicObject>();
+        entry->setProperty ("place", toString (role.place));
+        entry->setProperty ("type", role.typeName);
+        entry->setProperty ("device", role.deviceName);
+        entry->setProperty ("first_channel", role.firstChannel);
+        return juce::var (entry.release());
+    }
+
+    /** A role as it was saved. A device of its own with no device named is
+        not a place anything can be, and reads as where the role starts. */
+    AudioRoleSettings roleFromVar (const juce::var& source, const AudioRoleSettings& fallback);
+
     juce::var arrayOf (const juce::var& source, const char* key)
     {
         if (auto* object = source.getDynamicObject())
@@ -467,6 +481,17 @@ juce::var SessionState::toVar() const
     root->setProperty ("aux_routing", routingName (auxRouting));
     root->setProperty ("aux_input_pair", auxInputPair);
 
+    auto roles = std::make_unique<juce::DynamicObject>();
+    roles->setProperty ("headphones", roleToVar (headphones));
+    roles->setProperty ("booth", roleToVar (booth));
+    roles->setProperty ("mic", roleToVar (mic));
+    roles->setProperty ("aux", roleToVar (aux));
+    root->setProperty ("audio_roles", juce::var (roles.release()));
+    root->setProperty ("booth_master_first_channel", boothMasterFirstChannel);
+    root->setProperty ("booth_level", boothLevel);
+    root->setProperty ("booth_delay", boothDelaySeconds);
+    root->setProperty ("headphones_delay", headphonesDelaySeconds);
+
     juce::Array<juce::var> savedTurntables;
 
     for (const auto& turntable : turntables)
@@ -486,6 +511,26 @@ juce::var SessionState::toVar() const
         root->setProperty ("window", windowBounds);
 
     return { root };
+}
+
+namespace
+{
+    AudioRoleSettings roleFromVar (const juce::var& source, const AudioRoleSettings& fallback)
+    {
+        if (source.getDynamicObject() == nullptr)
+            return fallback;
+
+        AudioRoleSettings role;
+        role.place = devicePlaceFromString (text (source, "place"), fallback.place);
+        role.typeName = text (source, "type");
+        role.deviceName = text (source, "device");
+        role.firstChannel = (int) number (source, "first_channel", 0.0, 0.0, 63.0);
+
+        if (role.place == DevicePlace::ownDevice && role.deviceName.isEmpty())
+            return fallback;
+
+        return role;
+    }
 }
 
 SessionState SessionState::fromVar (const juce::var& source)
@@ -675,6 +720,17 @@ SessionState SessionState::fromVar (const juce::var& source)
     state.auxGain = (float) number (source, "aux_gain", state.auxGain, 0.0, 2.0);
     state.auxRouting = routingFromName (text (source, "aux_routing"));
     state.auxInputPair = (int) number (source, "aux_input_pair", state.auxInputPair, 0.0, 3.0);
+
+    const auto roles = arrayOf (source, "audio_roles");
+    state.headphones = roleFromVar (arrayOf (roles, "headphones"), state.headphones);
+    state.booth = roleFromVar (arrayOf (roles, "booth"), state.booth);
+    state.mic = roleFromVar (arrayOf (roles, "mic"), state.mic);
+    state.aux = roleFromVar (arrayOf (roles, "aux"), state.aux);
+    state.boothMasterFirstChannel = (int) number (source, "booth_master_first_channel",
+                                                  state.boothMasterFirstChannel, 2.0, 62.0);
+    state.boothLevel = (float) number (source, "booth_level", state.boothLevel, 0.0, 1.0);
+    state.boothDelaySeconds = number (source, "booth_delay", state.boothDelaySeconds, 0.0, 0.05);
+    state.headphonesDelaySeconds = number (source, "headphones_delay", state.headphonesDelaySeconds, 0.0, 0.05);
 
     const auto savedTurntables = arrayOf (source, "turntables");
 

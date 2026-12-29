@@ -73,7 +73,7 @@ TEST_CASE ("an output endpoint plays the master's bus on the pair it was given",
     FakeAudioDevice::Registry devices;
     devices.plugIn ("Headset", 4);
 
-    DeviceEndpoint endpoint (devices.opener());
+    DeviceEndpoint endpoint (DeviceEndpoint::Direction::output, devices.opener());
     endpoint.setMasterFormat (rate, block);
     REQUIRE (endpoint.choose (choice ("Headset", 2)).isEmpty());
     REQUIRE (endpoint.getState() == DeviceEndpoint::State::running);
@@ -107,7 +107,7 @@ TEST_CASE ("an output endpoint folds both sides into a device's last single outp
     FakeAudioDevice::Registry devices;
     devices.plugIn ("Speaker", 3);
 
-    DeviceEndpoint endpoint (devices.opener());
+    DeviceEndpoint endpoint (DeviceEndpoint::Direction::output, devices.opener());
     endpoint.setMasterFormat (rate, block);
     REQUIRE (endpoint.choose (choice ("Speaker", 2)).isEmpty());
 
@@ -122,7 +122,7 @@ TEST_CASE ("an output endpoint folds both sides into a device's last single outp
 TEST_CASE ("an output endpoint says when its device is not there, and opens it when it is", "[endpoint]")
 {
     FakeAudioDevice::Registry devices;
-    DeviceEndpoint endpoint (devices.opener());
+    DeviceEndpoint endpoint (DeviceEndpoint::Direction::output, devices.opener());
     endpoint.setMasterFormat (rate, block);
 
     const auto error = endpoint.choose (choice ("Headset"));
@@ -148,7 +148,7 @@ TEST_CASE ("an output endpoint whose device stops calling back is lost, and come
     FakeAudioDevice::Registry devices;
     devices.plugIn ("Headset");
 
-    DeviceEndpoint endpoint (devices.opener());
+    DeviceEndpoint endpoint (DeviceEndpoint::Direction::output, devices.opener());
     endpoint.setMasterFormat (rate, block);
     REQUIRE (endpoint.choose (choice ("Headset")).isEmpty());
 
@@ -186,7 +186,7 @@ TEST_CASE ("an output endpoint whose device reports an error is lost", "[endpoin
     FakeAudioDevice::Registry devices;
     devices.plugIn ("Headset");
 
-    DeviceEndpoint endpoint (devices.opener());
+    DeviceEndpoint endpoint (DeviceEndpoint::Direction::output, devices.opener());
     endpoint.setMasterFormat (rate, block);
     REQUIRE (endpoint.choose (choice ("Headset")).isEmpty());
 
@@ -200,7 +200,7 @@ TEST_CASE ("an output endpoint keeps playing when the master changes its rate", 
     FakeAudioDevice::Registry devices;
     devices.plugIn ("Headset", 2, 48000.0, 256);
 
-    DeviceEndpoint endpoint (devices.opener());
+    DeviceEndpoint endpoint (DeviceEndpoint::Direction::output, devices.opener());
     endpoint.setMasterFormat (rate, block);
     REQUIRE (endpoint.choose (choice ("Headset")).isEmpty());
 
@@ -228,7 +228,7 @@ TEST_CASE ("choosing the device an output endpoint already plays on does not reo
     FakeAudioDevice::Registry devices;
     devices.plugIn ("Headset");
 
-    DeviceEndpoint endpoint (devices.opener());
+    DeviceEndpoint endpoint (DeviceEndpoint::Direction::output, devices.opener());
     endpoint.setMasterFormat (rate, block);
     REQUIRE (endpoint.choose (choice ("Headset")).isEmpty());
     REQUIRE (endpoint.choose (choice ("Headset")).isEmpty());
@@ -245,7 +245,7 @@ TEST_CASE ("closing an output endpoint keeps what was chosen", "[endpoint]")
     FakeAudioDevice::Registry devices;
     devices.plugIn ("Headset");
 
-    DeviceEndpoint endpoint (devices.opener());
+    DeviceEndpoint endpoint (DeviceEndpoint::Direction::output, devices.opener());
     endpoint.setMasterFormat (rate, block);
     REQUIRE (endpoint.choose (choice ("Headset", 0)).isEmpty());
 
@@ -257,4 +257,140 @@ TEST_CASE ("closing an output endpoint keeps what was chosen", "[endpoint]")
     // And a closed endpoint is not retried behind anyone's back.
     endpoint.checkHealth (DriftRing<>::now() + 60.0);
     CHECK (endpoint.getState() == DeviceEndpoint::State::off);
+}
+
+//==============================================================================
+// Listening in.
+
+namespace
+{
+    /** The master's side of an input endpoint: reads a block, as the
+        engine's callback would, and keeps it. */
+    struct Listener
+    {
+        std::vector<float> left = std::vector<float> ((size_t) block);
+        std::vector<float> right = std::vector<float> ((size_t) block);
+
+        void readFrom (DeviceEndpoint& endpoint)
+        {
+            float* stereo[] = { left.data(), right.data() };
+            endpoint.read (stereo, block, DriftRing<>::now());
+        }
+    };
+
+    void listen (DeviceEndpoint& endpoint, Listener& master, FakeAudioDevice::Registry& devices, int blocks)
+    {
+        for (int i = 0; i < blocks; ++i)
+        {
+            devices.tickAll();
+            master.readFrom (endpoint);
+        }
+    }
+}
+
+TEST_CASE ("an input endpoint hands the master what the pair it was given heard", "[endpoint]")
+{
+    FakeAudioDevice::Registry devices;
+    devices.plugInMic ("Interface", 4);
+
+    DeviceEndpoint endpoint (DeviceEndpoint::Direction::input, devices.opener());
+    endpoint.setMasterFormat (rate, block);
+    REQUIRE (endpoint.choose (choice ("Interface", 2)).isEmpty());
+    REQUIRE (endpoint.getState() == DeviceEndpoint::State::running);
+
+    Listener master;
+    listen (endpoint, master, devices, 60);
+
+    // Inputs 3 and 4 of the device, by the levels of their tones.
+    using Fake = FakeAudioDevice;
+    CHECK (std::abs (loudest (master.left) - Fake::levelOfInput (2)) < 0.01f);
+    CHECK (std::abs (loudest (master.right) - Fake::levelOfInput (3)) < 0.01f);
+    CHECK (endpoint.getDropouts() == 0);
+    CHECK (endpoint.getLatencySeconds() > 0.0);
+}
+
+TEST_CASE ("an input endpoint on a device's last single input leaves the other side silent", "[endpoint]")
+{
+    FakeAudioDevice::Registry devices;
+    devices.plugInMic ("USB mic", 1);
+
+    DeviceEndpoint endpoint (DeviceEndpoint::Direction::input, devices.opener());
+    endpoint.setMasterFormat (rate, block);
+    REQUIRE (endpoint.choose (choice ("USB mic")).isEmpty());
+
+    Listener master;
+    listen (endpoint, master, devices, 60);
+
+    CHECK (std::abs (loudest (master.left) - FakeAudioDevice::levelOfInput (0)) < 0.01f);
+    CHECK (loudest (master.right) < 1.0e-9f);
+}
+
+TEST_CASE ("an input endpoint whose device goes away gives the master silence, and comes back", "[endpoint]")
+{
+    FakeAudioDevice::Registry devices;
+    devices.plugInMic ("USB mic");
+
+    DeviceEndpoint endpoint (DeviceEndpoint::Direction::input, devices.opener());
+    endpoint.setMasterFormat (rate, block);
+    REQUIRE (endpoint.choose (choice ("USB mic")).isEmpty());
+
+    Listener master;
+    listen (endpoint, master, devices, 40);
+    REQUIRE (loudest (master.left) > 0.4f);
+
+    // Unplugged: the device stops calling back, and the master, reading on,
+    // runs the ring dry and hears silence, without waiting for anything.
+    devices.unplug ("USB mic");
+    const auto now = DriftRing<>::now();
+
+    for (int i = 0; i < 10; ++i)
+        master.readFrom (endpoint);
+
+    CHECK (loudest (master.left) < 1.0e-9f);
+
+    endpoint.checkHealth (now + DeviceEndpoint::silenceBeforeLost + 0.1);
+    CHECK (endpoint.getState() == DeviceEndpoint::State::lost);
+    master.readFrom (endpoint);
+    CHECK (loudest (master.left) < 1.0e-9f);
+
+    devices.plugInMic ("USB mic");
+    endpoint.checkHealth (now + 5.0);
+    CHECK (endpoint.getState() == DeviceEndpoint::State::running);
+
+    listen (endpoint, master, devices, 40);
+    CHECK (loudest (master.left) > 0.4f);
+}
+
+TEST_CASE ("an endpoint only goes the way it was made to", "[endpoint]")
+{
+    FakeAudioDevice::Registry devices;
+    devices.plugIn ("Both ways", 2, rate, block, 2);
+
+    // Reading from one that plays out gives silence; writing to one that
+    // listens in is ignored; and each opens only its own side of the device.
+    DeviceEndpoint out (DeviceEndpoint::Direction::output, devices.opener());
+    out.setMasterFormat (rate, block);
+    REQUIRE (out.choose (choice ("Both ways")).isEmpty());
+
+    Listener master;
+    std::fill (master.left.begin(), master.left.end(), 9.0f);
+    master.readFrom (out);
+    CHECK (loudest (master.left) < 1.0e-9f);
+    CHECK (devices.device ("Both ways")->getActiveInputChannels().isZero());
+    out.choose ({});
+
+    DeviceEndpoint in (DeviceEndpoint::Direction::input, devices.opener());
+    in.setMasterFormat (rate, block);
+    REQUIRE (in.choose (choice ("Both ways")).isEmpty());
+
+    Master player;
+
+    for (int i = 0; i < 20; ++i)
+    {
+        player.writeTo (in);
+        devices.tickAll();
+    }
+
+    CHECK (devices.device ("Both ways")->getActiveOutputChannels().isZero());
+    CHECK (devices.device ("Both ways")->lastPlayed (0, 16).empty());
 }

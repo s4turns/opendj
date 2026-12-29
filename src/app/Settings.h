@@ -7,6 +7,7 @@
 
 #include <juce_core/juce_core.h>
 
+#include "core/DeviceEndpoint.h"
 #include "core/MicInput.h"
 #include "core/Mixer.h"
 #include "core/OutputRouter.h"
@@ -22,6 +23,24 @@
 
 namespace opendj
 {
+
+/** Where one of the roles in Audio setup is (#66), and which device and
+    channels it has when it has a device of its own. */
+struct AudioRoleSettings
+{
+    DevicePlace place = DevicePlace::masterDevice;
+    juce::String typeName, deviceName;
+    int firstChannel = 0;
+
+    DeviceEndpoint::Choice getChoice() const { return { typeName, deviceName, firstChannel }; }
+
+    void setChoice (const DeviceEndpoint::Choice& choice)
+    {
+        typeName = choice.typeName;
+        deviceName = choice.deviceName;
+        firstChannel = choice.firstChannel;
+    }
+};
 
 /** Everything worth finding the way it was left.
 
@@ -81,6 +100,22 @@ struct SessionState
         turns the master mono and puts it in one speaker, which nobody should
         get without having asked for it. */
     OutputMode outputMode = OutputMode::separatePairs;
+
+    /** Where the headphones, the booth, the mic and the aux are (#66). The
+        headphones, mic and aux start on the master device, which is how they
+        always were; the booth starts off. A device that is missing when the
+        application starts is kept as the choice and waited for: its role is
+        silent until it arrives, and nobody is shown an error over it. */
+    AudioRoleSettings headphones, mic, aux;
+    AudioRoleSettings booth { DevicePlace::none, {}, {}, 0 };
+
+    /** The booth's pair when it is on the master device, its first channel
+        from the third output on, and its level and delay; and the headphones'
+        delay. */
+    int boothMasterFirstChannel = 2;
+    float boothLevel = 1.0f;
+    double boothDelaySeconds = 0.0;
+    double headphonesDelaySeconds = 0.0;
 
     float samplerGain = 0.8f;
     bool samplerCue = false;

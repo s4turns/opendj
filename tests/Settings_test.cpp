@@ -68,6 +68,15 @@ namespace
         state.auxRouting = MicInput::Routing::recordingOnly;
         state.auxInputPair = 3;
 
+        state.headphones = { opendj::DevicePlace::ownDevice, "CoreAudio", "MacBook Pro Speakers", 0 };
+        state.booth = { opendj::DevicePlace::masterDevice, {}, {}, 0 };
+        state.mic = { opendj::DevicePlace::ownDevice, "CoreAudio", "USB mic", 1 };
+        state.aux = { opendj::DevicePlace::none, {}, {}, 0 };
+        state.boothMasterFirstChannel = 4;
+        state.boothLevel = 0.7f;
+        state.boothDelaySeconds = 0.012;
+        state.headphonesDelaySeconds = 0.004;
+
         state.recording.format = RecordingFormat::flac;
         state.recording.mp3Bitrate = 192;
         state.recording.folder = "/music/sets";
@@ -161,6 +170,20 @@ namespace
         REQUIRE_THAT (a.auxGain, WithinAbs (b.auxGain, 1.0e-4f));
         REQUIRE (a.auxRouting == b.auxRouting);
         REQUIRE (a.auxInputPair == b.auxInputPair);
+
+        for (auto [x, y] : { std::pair { &a.headphones, &b.headphones }, std::pair { &a.booth, &b.booth },
+                             std::pair { &a.mic, &b.mic }, std::pair { &a.aux, &b.aux } })
+        {
+            REQUIRE (x->place == y->place);
+            REQUIRE (x->typeName == y->typeName);
+            REQUIRE (x->deviceName == y->deviceName);
+            REQUIRE (x->firstChannel == y->firstChannel);
+        }
+
+        REQUIRE (a.boothMasterFirstChannel == b.boothMasterFirstChannel);
+        REQUIRE_THAT (a.boothLevel, WithinAbs (b.boothLevel, 1.0e-6));
+        REQUIRE_THAT (a.boothDelaySeconds, WithinAbs (b.boothDelaySeconds, 1.0e-9));
+        REQUIRE_THAT (a.headphonesDelaySeconds, WithinAbs (b.headphonesDelaySeconds, 1.0e-9));
 
         REQUIRE (a.recording.format == b.recording.format);
         REQUIRE (a.recording.mp3Bitrate == b.recording.mp3Bitrate);
@@ -556,4 +579,43 @@ TEST_CASE ("each turntable's settings are kept, and a damaged entry falls back",
     // Nobody controls a capture helper's deck number.
     state.captureTurntableFrom (9, turntable);
     state.applyTurntableTo (-1, restored);
+}
+
+TEST_CASE ("a settings file from before devices for each role keeps everything where it was", "[settings][roles]")
+{
+    // An older file has no roles at all: the headphones, mic and aux stay on
+    // the master device and the booth stays off, exactly as before (#66).
+    const auto older = SessionState::fromVar (juce::JSON::parse (R"({ "master_gain": 0.5 })"));
+
+    REQUIRE (older.headphones.place == opendj::DevicePlace::masterDevice);
+    REQUIRE (older.mic.place == opendj::DevicePlace::masterDevice);
+    REQUIRE (older.aux.place == opendj::DevicePlace::masterDevice);
+    REQUIRE (older.booth.place == opendj::DevicePlace::none);
+    REQUIRE (older.boothMasterFirstChannel == 2);
+    REQUIRE_THAT (older.boothLevel, WithinAbs (1.0, 1.0e-6));
+}
+
+TEST_CASE ("a role on a device with no name, or in no place known, is where it starts", "[settings][roles]")
+{
+    const auto state = SessionState::fromVar (juce::JSON::parse (R"({
+        "audio_roles": {
+            "headphones": { "place": "own_device", "type": "CoreAudio", "device": "" },
+            "booth": { "place": "on_the_moon" },
+            "mic": { "place": "none" },
+            "aux": "not an object"
+        },
+        "booth_delay": 9,
+        "booth_level": -1,
+        "booth_master_first_channel": 0
+    })"));
+
+    REQUIRE (state.headphones.place == opendj::DevicePlace::masterDevice);
+    REQUIRE (state.booth.place == opendj::DevicePlace::none);
+    REQUIRE (state.mic.place == opendj::DevicePlace::none);
+    REQUIRE (state.aux.place == opendj::DevicePlace::masterDevice);
+
+    // Out of range numbers are brought in range.
+    REQUIRE_THAT (state.boothDelaySeconds, WithinAbs (0.05, 1.0e-9));
+    REQUIRE_THAT (state.boothLevel, WithinAbs (0.0, 1.0e-6));
+    REQUIRE (state.boothMasterFirstChannel == 2);
 }

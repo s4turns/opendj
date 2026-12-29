@@ -74,7 +74,8 @@ bool MicInput::processBlock (const float* const* inputs, int numInputChannels,
                              juce::AudioBuffer<float>& room,
                              juce::AudioBuffer<float>& recording,
                              int numSamples,
-                             bool recordingIsSeparate) noexcept
+                             bool recordingIsSeparate,
+                             int pairOverride) noexcept
 {
     if (numSamples <= 0 || room.getNumChannels() < 2 || room.getNumSamples() < numSamples)
         return false;
@@ -86,7 +87,8 @@ bool MicInput::processBlock (const float* const* inputs, int numInputChannels,
     {
         // Counting only the channels that are there, which is how the device
         // offers them: the pair is the Nth and N+1th active input.
-        const auto wantedFirst = 2 * inputPair.load (std::memory_order_relaxed);
+        const auto wantedFirst = 2 * (pairOverride >= 0 ? pairOverride
+                                                        : inputPair.load (std::memory_order_relaxed));
         auto active = 0;
 
         for (int ch = 0; ch < numInputChannels && second == nullptr; ++ch)

@@ -88,6 +88,17 @@ MainComponent::MainComponent()
 
     startupError = engine.initialise (midi.getDeviceNameHints(), savedDevice.get());
 
+    // The other devices after the master's, so they open at its rate (#66).
+    // One that is not there is waited for rather than reported: its role is
+    // silent until it arrives.
+    engine.setHeadphonesPlace (settings.headphones.place, settings.headphones.getChoice());
+    engine.setBoothPlace (settings.booth.place, settings.boothMasterFirstChannel, settings.booth.getChoice());
+    engine.setMicPlace (settings.mic.place, settings.mic.getChoice());
+    engine.setAuxPlace (settings.aux.place, settings.aux.getChoice());
+    engine.setBoothLevel (settings.boothLevel);
+    engine.setBoothDelay (settings.boothDelaySeconds);
+    engine.setHeadphonesDelay (settings.headphonesDelaySeconds);
+
     // What a separation killed last time left behind, before any new one starts.
     engine.getStemSeparator().sweepLeftovers();
 
@@ -906,6 +917,20 @@ void MainComponent::saveSettings()
     for (int i = 0; i < AudioEngine::numDecks; ++i)
         state.captureTurntableFrom (i, engine.getTimecode (i));
     state.outputMode = engine.getOutputMode();
+
+    // What was chosen, whether or not the device is there right now.
+    state.headphones.place = engine.getHeadphonesPlace();
+    state.headphones.setChoice (engine.getHeadphonesEndpoint().getChoice());
+    state.booth.place = engine.getBoothPlace();
+    state.booth.setChoice (engine.getBoothEndpoint().getChoice());
+    state.boothMasterFirstChannel = engine.getBoothFirstChannel();
+    state.mic.place = engine.getMicPlace();
+    state.mic.setChoice (engine.getMicEndpoint().getChoice());
+    state.aux.place = engine.getAuxPlace();
+    state.aux.setChoice (engine.getAuxEndpoint().getChoice());
+    state.boothLevel = engine.getBoothLevel();
+    state.boothDelaySeconds = engine.getBoothDelay();
+    state.headphonesDelaySeconds = engine.getHeadphonesDelay();
 
     for (int deck = 0; deck < AudioEngine::numDecks; ++deck)
     {

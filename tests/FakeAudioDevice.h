@@ -9,6 +9,7 @@
 #include <juce_audio_devices/juce_audio_devices.h>
 
 #include <algorithm>
+#include <cmath>
 #include <memory>
 #include <utility>
 #include <vector>
@@ -18,14 +19,16 @@ namespace opendj::testing
 
 /** A sound card that plays only when a test says so: each tick() is one
     callback, and what it was asked to play is kept, by the device's own
-    channel numbers. */
+    channel numbers. Its inputs hear a tone, a different one on each, at
+    full scale times 0.5, 0.4, 0.3 and so on, so a test can tell which input
+    reached it. */
 class FakeAudioDevice final : public juce::AudioIODevice
 {
 public:
     struct Registry;
 
-    FakeAudioDevice (Registry& owner, const juce::String& deviceName, int outputs, double rate, int block)
-        : juce::AudioIODevice (deviceName, "Fake"), registry (owner), numOutputs (outputs),
+    FakeAudioDevice (Registry& owner, const juce::String& deviceName, int outputs, int inputs, double rate, int block)
+        : juce::AudioIODevice (deviceName, "Fake"), registry (owner), numOutputs (outputs), numInputs (inputs),
           sampleRate (rate), blockSize (block)
     {
     }
@@ -42,14 +45,33 @@ public:
         return names;
     }
 
-    juce::StringArray getInputChannelNames() override             { return {}; }
+    juce::StringArray getInputChannelNames() override
+    {
+        juce::StringArray names;
+
+        for (int i = 0; i < numInputs; ++i)
+            names.add ("In " + juce::String (i + 1));
+
+        return names;
+    }
+
+    /** The level of the tone each input hears. */
+    static float levelOfInput (int channel) { return 0.5f - 0.1f * (float) channel; }
+
+    /** What input `channel` hears at sample `n`. */
+    static float heardOn (int channel, long long n, double rate)
+    {
+        return levelOfInput (channel)
+             * (float) std::sin (2.0 * juce::MathConstants<double>::pi * (300.0 + 100.0 * channel) * (double) n / rate);
+    }
     juce::Array<double> getAvailableSampleRates() override        { return { sampleRate }; }
     juce::Array<int> getAvailableBufferSizes() override           { return { blockSize }; }
     int getDefaultBufferSize() override                           { return blockSize; }
 
-    juce::String open (const juce::BigInteger&, const juce::BigInteger& outputs, double, int) override
+    juce::String open (const juce::BigInteger& inputs, const juce::BigInteger& outputs, double, int) override
     {
         active = outputs;
+        activeInputs = inputs;
         opened = true;
         played.assign ((size_t) numOutputs, {});
         return {};
@@ -78,7 +100,7 @@ public:
     double getCurrentSampleRate() override                        { return sampleRate; }
     int getCurrentBitDepth() override                             { return 32; }
     juce::BigInteger getActiveOutputChannels() const override     { return active; }
-    juce::BigInteger getActiveInputChannels() const override      { return {}; }
+    juce::BigInteger getActiveInputChannels() const override      { return activeInputs; }
     int getOutputLatencyInSamples() override                      { return 0; }
     int getInputLatencyInSamples() override                       { return 0; }
 
@@ -106,8 +128,27 @@ public:
         for (auto& buffer : buffers)
             pointers.push_back (buffer.data());
 
-        callback->audioDeviceIOCallbackWithContext (nullptr, 0, pointers.data(), (int) pointers.size(),
-                                                    blockSize, {});
+        std::vector<std::vector<float>> heard;
+
+        for (int ch = 0; ch < numInputs; ++ch)
+        {
+            if (! activeInputs[ch])
+                continue;
+
+            auto& samples = heard.emplace_back ((size_t) blockSize);
+
+            for (int i = 0; i < blockSize; ++i)
+                samples[(size_t) i] = heardOn (ch, inputPosition + i, sampleRate);
+        }
+
+        inputPosition += blockSize;
+        std::vector<const float*> inputPointers;
+
+        for (auto& samples : heard)
+            inputPointers.push_back (samples.data());
+
+        callback->audioDeviceIOCallbackWithContext (inputPointers.data(), (int) inputPointers.size(),
+                                                    pointers.data(), (int) pointers.size(), blockSize, {});
 
         for (size_t i = 0; i < buffers.size(); ++i)
         {
@@ -136,11 +177,12 @@ public:
     }
 
     Registry& registry;
-    const int numOutputs;
+    const int numOutputs, numInputs;
     const double sampleRate;
     const int blockSize;
 
-    juce::BigInteger active;
+    juce::BigInteger active, activeInputs;
+    long long inputPosition = 0;
     bool opened = false;
     juce::AudioIODeviceCallback* callback = nullptr;
     std::vector<std::vector<float>> played;
@@ -155,6 +197,7 @@ struct FakeAudioDevice::Registry
         int outputs = 2;
         double rate = 48000.0;
         int block = 512;
+        int inputs = 0;
     };
 
     std::vector<Plugged> plugged;
@@ -178,10 +221,16 @@ struct FakeAudioDevice::Registry
             d->tick();
     }
 
-    void plugIn (const juce::String& name, int outputs = 2, double rate = 48000.0, int block = 512)
+    void plugIn (const juce::String& name, int outputs = 2, double rate = 48000.0, int block = 512, int inputs = 0)
     {
         unplug (name);
-        plugged.push_back ({ name, outputs, rate, block });
+        plugged.push_back ({ name, outputs, rate, block, inputs });
+    }
+
+    /** A device with inputs and nothing to play on. */
+    void plugInMic (const juce::String& name, int inputs = 2, double rate = 48000.0, int block = 512)
+    {
+        plugIn (name, 0, rate, block, inputs);
     }
 
     void unplug (const juce::String& name)
@@ -192,13 +241,14 @@ struct FakeAudioDevice::Registry
     /** What the endpoints open devices with. */
     DeviceEndpoint::Opener opener()
     {
-        return [this] (const DeviceEndpoint::Choice& choice, juce::String& error) -> std::unique_ptr<juce::AudioIODevice>
+        return [this] (const DeviceEndpoint::Choice& choice, DeviceEndpoint::Direction,
+                       juce::String& error) -> std::unique_ptr<juce::AudioIODevice>
         {
             for (const auto& p : plugged)
             {
                 if (p.name == choice.deviceName)
                 {
-                    auto device = std::make_unique<FakeAudioDevice> (*this, p.name, p.outputs, p.rate, p.block);
+                    auto device = std::make_unique<FakeAudioDevice> (*this, p.name, p.outputs, p.inputs, p.rate, p.block);
                     openDevices.push_back (device.get());
                     ++opens;
                     return device;

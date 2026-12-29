@@ -773,7 +773,7 @@ namespace
     {
         RoleHarness()
         {
-            h.engine.setOutputDeviceOpener (devices.opener());
+            h.engine.setDeviceOpener (devices.opener());
 
             for (auto& channel : storage)
                 channel.assign ((size_t) blockSize, 0.0f);
@@ -980,7 +980,7 @@ TEST_CASE ("unplugging the headphones' device changes nothing the room hears", "
         if (block == 30)
         {
             withHeadset.devices.unplug ("Headset");
-            withHeadset.h.engine.checkOutputDevices (now + DeviceEndpoint::silenceBeforeLost + 0.1);
+            withHeadset.h.engine.checkEndpoints (now + DeviceEndpoint::silenceBeforeLost + 0.1);
         }
 
         // After the unplug the fake is gone and no longer ticks.
@@ -995,4 +995,86 @@ TEST_CASE ("unplugging the headphones' device changes nothing the room hears", "
     CHECK_FALSE (withHeadset.h.engine.hasCueOutput());
     CHECK (RoleHarness::peakOf (without.storage[0]) > 0.1f);
     CHECK (worst == 0.0f);
+}
+
+TEST_CASE ("a mic on a device of its own is heard, and the master device's inputs are not", "[engine][roles]")
+{
+    ScopedJuce scoped;
+    RoleHarness r;
+    r.devices.plugInMic ("USB mic", 1);
+
+    auto& mic = r.h.engine.getMic();
+    mic.setEnabled (true);
+
+    // On the master device it hears the master device's input.
+    std::vector<float> input ((size_t) blockSize);
+    CHECK (r.h.renderWithInput (0, input, 0.8f) > 0.7f);
+
+    // On its own device it hears that device's tone, and not the master's input.
+    REQUIRE (r.h.engine.setMicPlace (Place::ownDevice, fake ("USB mic")).isEmpty());
+    const float* inputs[] = { input.data() };
+
+    for (int block = 0; block < 60; ++block)
+    {
+        std::fill (input.begin(), input.end(), 0.8f);
+        r.devices.tickAll();
+        r.h.engine.renderNextBlock (r.outputs.data(), (int) r.outputs.size(), blockSize, inputs, 1);
+    }
+
+    // The tone, a sine at 0.5 that the 0.8 under it would have lifted far
+    // past: what is there swings both ways, about the same distance.
+    float highest = -1.0f, lowest = 1.0f;
+
+    for (auto v : r.storage[0])
+    {
+        highest = juce::jmax (highest, v);
+        lowest = juce::jmin (lowest, v);
+    }
+
+    CHECK (highest > 0.4f);
+    CHECK (lowest < -0.4f);
+    CHECK (highest < 0.6f);
+}
+
+TEST_CASE ("an aux on a device of its own keeps its sides apart", "[engine][roles]")
+{
+    ScopedJuce scoped;
+    RoleHarness r;
+    r.devices.plugInMic ("Line in", 2);
+
+    r.h.engine.getAux().setEnabled (true);
+    REQUIRE (r.h.engine.setAuxPlace (Place::ownDevice, fake ("Line in")).isEmpty());
+
+    r.render (0, 60);
+    CHECK (std::abs (RoleHarness::peakOf (r.storage[0]) - FakeAudioDevice::levelOfInput (0)) < 0.02f);
+    CHECK (std::abs (RoleHarness::peakOf (r.storage[1]) - FakeAudioDevice::levelOfInput (1)) < 0.02f);
+
+    // And it is kept out of the headphones, as the mic is.
+    CHECK (RoleHarness::peakOf (r.storage[2]) == 0.0f);
+}
+
+TEST_CASE ("a mic placed nowhere hears nothing", "[engine][roles]")
+{
+    ScopedJuce scoped;
+    RoleHarness r;
+
+    r.h.engine.getMic().setEnabled (true);
+    r.h.engine.setMicPlace (Place::none);
+
+    std::vector<float> input ((size_t) blockSize);
+    CHECK (r.h.renderWithInput (0, input, 0.8f) == 0.0f);
+}
+
+TEST_CASE ("a mic whose own device is missing hears nothing, not the master device", "[engine][roles]")
+{
+    ScopedJuce scoped;
+    RoleHarness r;
+
+    r.h.engine.getMic().setEnabled (true);
+    const auto error = r.h.engine.setMicPlace (Place::ownDevice, fake ("USB mic"));
+    CHECK (error.contains ("not connected"));
+    CHECK (r.h.engine.getMicEndpoint().getState() == DeviceEndpoint::State::failed);
+
+    std::vector<float> input ((size_t) blockSize);
+    CHECK (r.h.renderWithInput (0, input, 0.8f) == 0.0f);
 }

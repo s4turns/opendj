@@ -97,13 +97,17 @@ public:
         `recordingIsSeparate` says an earlier source already built `recording`
         as a mix of its own. This one is then added to it as well as to the
         room, so two sources kept out of the speakers both reach the stream.
+        `pairOverride`, when not negative, is the pair to read instead of the
+        one chosen: a source on a device of its own (#66) is handed just its
+        pair, as pair 0.
 
         Audio thread: allocates nothing, locks nothing. */
     bool processBlock (const float* const* inputs, int numInputChannels,
                        juce::AudioBuffer<float>& room,
                        juce::AudioBuffer<float>& recording,
                        int numSamples,
-                       bool recordingIsSeparate = false) noexcept;
+                       bool recordingIsSeparate = false,
+                       int pairOverride = -1) noexcept;
 
 private:
     const Source source;

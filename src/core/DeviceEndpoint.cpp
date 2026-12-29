@@ -55,8 +55,28 @@ namespace
     }
 }
 
-DeviceEndpoint::DeviceEndpoint (Opener openerToUse)
-    : opener (std::move (openerToUse))
+juce::String toString (DevicePlace place)
+{
+    switch (place)
+    {
+        case DevicePlace::masterDevice: return "master_device";
+        case DevicePlace::ownDevice:    return "own_device";
+        case DevicePlace::none:         return "none";
+    }
+
+    return "master_device";
+}
+
+DevicePlace devicePlaceFromString (const juce::String& name, DevicePlace fallback)
+{
+    if (name == "master_device") return DevicePlace::masterDevice;
+    if (name == "own_device")    return DevicePlace::ownDevice;
+    if (name == "none")          return DevicePlace::none;
+    return fallback;
+}
+
+DeviceEndpoint::DeviceEndpoint (Direction directionToUse, Opener openerToUse)
+    : direction (directionToUse), opener (std::move (openerToUse))
 {
 }
 
@@ -72,22 +92,21 @@ void DeviceEndpoint::setMasterFormat (double sampleRate, int blockSize)
     sampleRate = sampleRate > 0.0 ? sampleRate : 48000.0;
     blockSize = juce::jmax (1, blockSize);
 
-    if (std::abs (sampleRate - writerRate) < 0.5 && blockSize == writerBlock)
+    if (std::abs (sampleRate - masterRate) < 0.5 && blockSize == masterBlock)
         return;
 
-    writerRate = sampleRate;
-    writerBlock = blockSize;
+    masterRate = sampleRate;
+    masterBlock = blockSize;
 
-    // The ring is built for the writer, so a running device is taken through
+    // The ring is built for the master, so a running device is taken through
     // a stop and a start around rebuilding it.
     if (device != nullptr && device->isPlaying())
     {
-        stopWriter();
+        closeMasterGate();
         device->stop();
-        ring.prepare (2, writerRate, device->getCurrentSampleRate(), writerBlock,
-                      device->getCurrentBufferSizeSamples());
+        prepareRing();
         device->start (this);
-        startWriter();
+        openMasterGate();
     }
 }
 
@@ -129,7 +148,7 @@ void DeviceEndpoint::checkHealth (double nowSeconds)
         if (errorReported.exchange (false) || silentFor > silenceBeforeLost)
         {
             closeDevice();
-            problem = "\"" + choice.deviceName + "\" stopped playing";
+            problem = "\"" + choice.deviceName + "\" stopped";
             state.store (State::lost);
             lastAttempt = nowSeconds;
         }
@@ -154,12 +173,28 @@ void DeviceEndpoint::checkHealth (double nowSeconds)
 
 //==============================================================================
 
+void DeviceEndpoint::prepareRing()
+{
+    const auto rate = device->getCurrentSampleRate() > 0.0 ? device->getCurrentSampleRate() : masterRate;
+    const auto block = juce::jmax (1, device->getCurrentBufferSizeSamples());
+
+    if (direction == Direction::output)
+        ring.prepare (2, masterRate, rate, masterBlock, block);
+    else
+        ring.prepare (2, rate, masterRate, block, masterBlock);
+
+    const auto deviceLatency = direction == Direction::output ? device->getOutputLatencyInSamples()
+                                                              : device->getInputLatencyInSamples();
+    deviceRate.store (rate);
+    latencySeconds.store (ring.getLatencySeconds() + deviceLatency / rate);
+}
+
 bool DeviceEndpoint::openDevice (double nowSeconds)
 {
     lastAttempt = nowSeconds;
 
     juce::String error;
-    auto opened = opener != nullptr ? opener (choice, error) : nullptr;
+    auto opened = opener != nullptr ? opener (choice, direction, error) : nullptr;
 
     if (opened == nullptr)
     {
@@ -168,21 +203,25 @@ bool DeviceEndpoint::openDevice (double nowSeconds)
         return false;
     }
 
-    const auto numOutputs = opened->getOutputChannelNames().size();
+    const auto playing = direction == Direction::output;
+    const auto numChannels = playing ? opened->getOutputChannelNames().size()
+                                     : opened->getInputChannelNames().size();
 
-    if (choice.firstChannel >= numOutputs)
+    if (choice.firstChannel >= numChannels)
     {
-        problem = "\"" + choice.deviceName + "\" has no output " + juce::String (choice.firstChannel + 1);
+        problem = "\"" + choice.deviceName + "\" has no " + (playing ? "output " : "input ")
+                + juce::String (choice.firstChannel + 1);
         state.store (State::failed);
         return false;
     }
 
-    juce::BigInteger outputs;
-    outputs.setRange (choice.firstChannel, juce::jmin (2, numOutputs - choice.firstChannel), true);
+    juce::BigInteger channels;
+    channels.setRange (choice.firstChannel, juce::jmin (2, numChannels - choice.firstChannel), true);
 
-    const auto rate = chooseSampleRate (*opened, writerRate);
-    const auto block = chooseBufferSize (*opened, writerBlock);
-    error = opened->open ({}, outputs, rate, block);
+    const auto rate = chooseSampleRate (*opened, masterRate);
+    const auto block = chooseBufferSize (*opened, masterBlock);
+    error = playing ? opened->open ({}, channels, rate, block)
+                    : opened->open (channels, {}, rate, block);
 
     if (error.isNotEmpty() || ! opened->isOpen())
     {
@@ -192,25 +231,18 @@ bool DeviceEndpoint::openDevice (double nowSeconds)
     }
 
     device = std::move (opened);
-
-    const auto openRate = device->getCurrentSampleRate() > 0.0 ? device->getCurrentSampleRate() : rate;
-    const auto openBlock = juce::jmax (1, device->getCurrentBufferSizeSamples());
-
-    ring.prepare (2, writerRate, openRate, writerBlock, openBlock);
+    prepareRing();
 
     // Room to fold a block, and a margin for a device that hands over more
     // than it said it would.
-    foldScratchSize = juce::jmax (4096, openBlock * 4);
+    foldScratchSize = juce::jmax (4096, juce::jmax (1, device->getCurrentBufferSizeSamples()) * 4);
     foldScratch.allocate ((size_t) foldScratchSize, true);
-    playChannels = 0;
 
-    deviceRate.store (openRate);
-    latencySeconds.store (ring.getLatencySeconds() + device->getOutputLatencyInSamples() / openRate);
     lastCallback.store (nowSeconds);
     errorReported.store (false);
 
     device->start (this);
-    startWriter();
+    openMasterGate();
 
     problem = {};
     state.store (State::running);
@@ -219,7 +251,7 @@ bool DeviceEndpoint::openDevice (double nowSeconds)
 
 void DeviceEndpoint::closeDevice()
 {
-    stopWriter();
+    closeMasterGate();
 
     if (device != nullptr)
     {
@@ -232,17 +264,17 @@ void DeviceEndpoint::closeDevice()
     latencySeconds.store (0.0);
 }
 
-void DeviceEndpoint::stopWriter() noexcept
+void DeviceEndpoint::closeMasterGate() noexcept
 {
-    accepting.store (false, std::memory_order_seq_cst);
+    masterGateOpen.store (false, std::memory_order_seq_cst);
 
-    while (writing.load (std::memory_order_seq_cst))
+    while (masterBusy.load (std::memory_order_seq_cst))
         std::this_thread::yield();
 }
 
-void DeviceEndpoint::startWriter() noexcept
+void DeviceEndpoint::openMasterGate() noexcept
 {
-    accepting.store (true, std::memory_order_seq_cst);
+    masterGateOpen.store (true, std::memory_order_seq_cst);
 }
 
 //==============================================================================
@@ -250,23 +282,73 @@ void DeviceEndpoint::startWriter() noexcept
 void DeviceEndpoint::write (const float* const* stereo, int numSamples, double timeSeconds) noexcept
 {
     // Marked busy first and the gate read after, both sequentially consistent,
-    // so stopWriter either sees this write and waits for it, or this write
-    // sees the gate shut and leaves the ring alone.
-    writing.store (true, std::memory_order_seq_cst);
+    // so closeMasterGate either sees this write and waits for it, or this
+    // write sees the gate shut and leaves the ring alone.
+    masterBusy.store (true, std::memory_order_seq_cst);
 
-    if (accepting.load (std::memory_order_seq_cst))
+    if (direction == Direction::output && masterGateOpen.load (std::memory_order_seq_cst))
         ring.write (stereo, 2, numSamples, timeSeconds);
 
-    writing.store (false, std::memory_order_seq_cst);
+    masterBusy.store (false, std::memory_order_seq_cst);
 }
 
-void DeviceEndpoint::audioDeviceIOCallbackWithContext (const float* const*, int,
+void DeviceEndpoint::read (float* const* stereo, int numSamples, double timeSeconds) noexcept
+{
+    masterBusy.store (true, std::memory_order_seq_cst);
+
+    if (direction == Direction::input && masterGateOpen.load (std::memory_order_seq_cst))
+    {
+        ring.readInto (stereo, 2, numSamples, timeSeconds);
+    }
+    else
+    {
+        for (int ch = 0; ch < 2; ++ch)
+            if (stereo[ch] != nullptr)
+                juce::FloatVectorOperations::clear (stereo[ch], numSamples);
+    }
+
+    masterBusy.store (false, std::memory_order_seq_cst);
+}
+
+void DeviceEndpoint::audioDeviceIOCallbackWithContext (const float* const* inputs, int numInputs,
                                                        float* const* outputs, int numOutputs, int numSamples,
                                                        const juce::AudioIODeviceCallbackContext&)
 {
     const auto now = DriftRing<>::now();
     lastCallback.store (now, std::memory_order_relaxed);
 
+    if (direction == Direction::input)
+    {
+        listenIn (inputs, numInputs, numSamples, now);
+
+        // An input device opened with no outputs should be handed none, but
+        // whatever it is handed stays silent.
+        for (int ch = 0; ch < numOutputs; ++ch)
+            if (outputs[ch] != nullptr)
+                juce::FloatVectorOperations::clear (outputs[ch], numSamples);
+
+        return;
+    }
+
+    playOut (outputs, numOutputs, numSamples, now);
+}
+
+void DeviceEndpoint::listenIn (const float* const* inputs, int numInputs, int numSamples, double now) noexcept
+{
+    // Packed, like the outputs: the pair chosen is 0 and 1, or 0 alone.
+    const float* heard[2] = {};
+    auto numHeard = 0;
+
+    for (int ch = 0; ch < numInputs && numHeard < 2; ++ch)
+        if (inputs != nullptr && inputs[ch] != nullptr)
+            heard[numHeard++] = inputs[ch];
+
+    if (numHeard > 0)
+        ring.write (heard, numHeard, numSamples, now);
+}
+
+void DeviceEndpoint::playOut (float* const* outputs, int numOutputs, int numSamples, double now) noexcept
+{
     // JUCE hands over only the active outputs, packed together, so the pair
     // chosen is 0 and 1 here, or 0 alone on a device with one output from
     // the first chosen.

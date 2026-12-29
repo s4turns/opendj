@@ -144,8 +144,8 @@ void AudioEngine::stop()
 
     // The other devices only read their rings, but they go too, and what was
     // chosen for them is kept for the settings.
-    headphonesOut.close();
-    boothOut.close();
+    for (auto* endpoint : { &headphonesOut, &boothOut, &micIn, &auxIn })
+        endpoint->close();
 
     // Then the background work, which reaches the decks and the sampler.
     // Waiting here is the point: a decode still running when the decks are
@@ -939,9 +939,12 @@ void AudioEngine::prepareToPlay (double sampleRate, int blockSize)
     boothGain.reset (preparedSampleRate, 0.05);
     boothGain.setCurrentAndTargetValue (boothLevel.load (std::memory_order_relaxed));
 
-    // The other devices are fed at this rate and block size.
-    headphonesOut.setMasterFormat (preparedSampleRate, blockSize);
-    boothOut.setMasterFormat (preparedSampleRate, blockSize);
+    micDeviceBuffer.setSize (2, blockSize, false, true, true);
+    auxDeviceBuffer.setSize (2, blockSize, false, true, true);
+
+    // The other devices are fed, and read, at this rate and block size.
+    for (auto* endpoint : { &headphonesOut, &boothOut, &micIn, &auxIn })
+        endpoint->setMasterFormat (preparedSampleRate, blockSize);
 
     for (auto& deck : decks)
         deck->prepare (sampleRate, blockSize);
@@ -1096,9 +1099,33 @@ void AudioEngine::renderNextBlock (float* const* outputs, int numOutputChannels,
     // out of the speakers, and then builds the mix to record and broadcast in
     // a buffer of its own; the mic adds itself to that one when the aux made
     // it, and the taps below read it.
+    //
+    // Either may instead be on a device of its own (#66), and is then handed
+    // just what that device heard, as its pair 0; or placed nowhere, and
+    // handed nothing.
     juce::AudioBuffer<float> recordingView (recordingBuffer.getArrayOfWritePointers(), 2, numSamples);
-    const auto auxSeparate = aux.processBlock (heardInputs, numActiveInputs, masterView, recordingView, numSamples);
-    const auto& tap = mic.processBlock (heardInputs, numActiveInputs, masterView, recordingView, numSamples, auxSeparate)
+    const auto readTime = DriftRing<>::now();
+
+    const auto sourceProcess = [&] (MicInput& source, DevicePlace place, DeviceEndpoint& endpoint,
+                                    juce::AudioBuffer<float>& own, bool recordingIsSeparate) noexcept
+    {
+        if (place == DevicePlace::masterDevice)
+            return source.processBlock (heardInputs, numActiveInputs, masterView, recordingView,
+                                        numSamples, recordingIsSeparate);
+
+        if (place == DevicePlace::ownDevice)
+        {
+            float* heard[2] = { own.getWritePointer (0), own.getWritePointer (1) };
+            endpoint.read (heard, numSamples, readTime);
+            const float* pair[2] = { heard[0], heard[1] };
+            return source.processBlock (pair, 2, masterView, recordingView, numSamples, recordingIsSeparate, 0);
+        }
+
+        return source.processBlock (nullptr, 0, masterView, recordingView, numSamples, recordingIsSeparate);
+    };
+
+    const auto auxSeparate = sourceProcess (aux, auxPlace.load (std::memory_order_relaxed), auxIn, auxDeviceBuffer, false);
+    const auto& tap = sourceProcess (mic, micPlace.load (std::memory_order_relaxed), micIn, micDeviceBuffer, auxSeparate)
                     ? recordingView
                     : masterView;
 
@@ -1210,18 +1237,21 @@ void AudioEngine::delayInPlace (WiredDelayLine<juce::dsp::DelayLineInterpolation
 
 DeviceEndpoint::Opener AudioEngine::makeDeviceOpener()
 {
-    return [this] (const DeviceEndpoint::Choice& choice, juce::String& error) -> std::unique_ptr<juce::AudioIODevice>
+    return [this] (const DeviceEndpoint::Choice& choice, DeviceEndpoint::Direction direction,
+                   juce::String& error) -> std::unique_ptr<juce::AudioIODevice>
     {
+        const auto wantInputs = direction == DeviceEndpoint::Direction::input;
+
         for (auto* type : deviceManager.getAvailableDeviceTypes())
         {
             if (type->getTypeName() != choice.typeName)
                 continue;
 
             // A device plugged in since the last look may not be listed yet.
-            if (! type->getDeviceNames (false).contains (choice.deviceName))
+            if (! type->getDeviceNames (wantInputs).contains (choice.deviceName))
                 type->scanForDevices();
 
-            if (! type->getDeviceNames (false).contains (choice.deviceName))
+            if (! type->getDeviceNames (wantInputs).contains (choice.deviceName))
             {
                 error = "\"" + choice.deviceName + "\" is not connected";
                 return nullptr;
@@ -1237,7 +1267,8 @@ DeviceEndpoint::Opener AudioEngine::makeDeviceOpener()
                 return nullptr;
             }
 
-            return std::unique_ptr<juce::AudioIODevice> (type->createDevice (choice.deviceName, {}));
+            return std::unique_ptr<juce::AudioIODevice> (wantInputs ? type->createDevice ({}, choice.deviceName)
+                                                                    : type->createDevice (choice.deviceName, {}));
         }
 
         error = "No " + choice.typeName + " devices on this system";
@@ -1245,10 +1276,26 @@ DeviceEndpoint::Opener AudioEngine::makeDeviceOpener()
     };
 }
 
-void AudioEngine::setOutputDeviceOpener (DeviceEndpoint::Opener opener)
+void AudioEngine::setDeviceOpener (DeviceEndpoint::Opener opener)
 {
-    headphonesOut.setOpener (opener);
-    boothOut.setOpener (std::move (opener));
+    for (auto* endpoint : { &headphonesOut, &boothOut, &micIn, &auxIn })
+        endpoint->setOpener (opener);
+}
+
+juce::String AudioEngine::setMicPlace (DevicePlace place, const DeviceEndpoint::Choice& device)
+{
+    // An endpoint being opened or closed reads as silence, so the order of
+    // these two does not matter to the audio thread.
+    const auto error = micIn.choose (place == DevicePlace::ownDevice ? device : DeviceEndpoint::Choice {});
+    micPlace.store (place, std::memory_order_relaxed);
+    return error;
+}
+
+juce::String AudioEngine::setAuxPlace (DevicePlace place, const DeviceEndpoint::Choice& device)
+{
+    const auto error = auxIn.choose (place == DevicePlace::ownDevice ? device : DeviceEndpoint::Choice {});
+    auxPlace.store (place, std::memory_order_relaxed);
+    return error;
 }
 
 juce::String AudioEngine::setHeadphonesPlace (DevicePlace place, const DeviceEndpoint::Choice& device)
@@ -1266,10 +1313,10 @@ juce::String AudioEngine::setBoothPlace (DevicePlace place, int firstChannel, co
     return error;
 }
 
-void AudioEngine::checkOutputDevices (double nowSeconds)
+void AudioEngine::checkEndpoints (double nowSeconds)
 {
-    headphonesOut.checkHealth (nowSeconds);
-    boothOut.checkHealth (nowSeconds);
+    for (auto* endpoint : { &headphonesOut, &boothOut, &micIn, &auxIn })
+        endpoint->checkHealth (nowSeconds);
 }
 
 //==============================================================================
@@ -1602,7 +1649,7 @@ void AudioEngine::updateLink()
 void AudioEngine::timerCallback()
 {
     updateLink();
-    checkOutputDevices (DriftRing<>::now());
+    checkEndpoints (DriftRing<>::now());
 
     if (++timerTicks % ticksPerSweep != 0)
         return;

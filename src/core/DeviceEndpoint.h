@@ -16,16 +16,29 @@
 namespace opendj
 {
 
-/** A bus played on a device of its own, such as the headphones on a laptop's
-    jack while the master goes out of a controller (#66).
+/** Where a bus plays or a source is heard from (#66): on the engine's own
+    device as before, on a device of its own through a DeviceEndpoint, or
+    nowhere. */
+enum class DevicePlace { masterDevice, ownDevice, none };
 
-    The engine's own device stays the one whose callback does the work. This
-    one is fed from that callback through a DriftRing and runs on its own
-    clock: the master writes a block whenever it renders one, and this
+/** The name a settings file stores, and the reverse; unknown text reads as
+    `fallback`. */
+juce::String toString (DevicePlace place);
+DevicePlace devicePlaceFromString (const juce::String& name, DevicePlace fallback);
+
+/** A bus on a device of its own (#66): the headphones on a laptop's jack while
+    the master goes out of a controller, or a USB microphone while the music
+    goes out of the controller.
+
+    The engine's own device stays the one whose callback does the work, and
+    this one runs on its own clock, joined to the master through a DriftRing.
+    Playing out, the master writes a block whenever it renders one, and this
     device's callback reads whatever it needs, resampled to its own rate.
-    Neither waits for the other. If this device stalls, goes away or is
-    unplugged, the ring fills and the master's writes are dropped, and the
-    master carries on exactly as before.
+    Listening in, this device's callback writes what it hears, and the master
+    reads a block of it, resampled to the master's rate. Neither side ever
+    waits for the other. If this device stalls, goes away or is unplugged,
+    the ring fills or runs dry, and the master carries on exactly as before:
+    with its writes dropped, or reading silence.
 
     Choosing, opening and closing happen on the message thread. A timer there
     calls checkHealth, which notices a device that has stopped calling back
@@ -34,7 +47,13 @@ namespace opendj
 class DeviceEndpoint final : private juce::AudioIODeviceCallback
 {
 public:
-    /** Which device, and the first of the two outputs to play on. */
+    enum class Direction
+    {
+        output,     // the master plays out through it
+        input       // the master listens through it
+    };
+
+    /** Which device, and the first of the two channels to use on it. */
     struct Choice
     {
         juce::String typeName, deviceName;
@@ -53,17 +72,20 @@ public:
     {
         off,        // nothing chosen
         running,
-        lost,       // chosen, and it was playing, but has stopped calling back or gone away
+        lost,       // chosen, and it was running, but has stopped calling back or gone away
         failed      // chosen, and could not be opened; tried again from checkHealth
     };
 
-    /** Makes a device from a type name and a device name, or answers null and
-        says why. Given to the endpoint so tests can hand it a device of their
-        own; the engine's looks the name up among its device manager's types. */
-    using Opener = std::function<std::unique_ptr<juce::AudioIODevice> (const Choice&, juce::String& error)>;
+    /** Makes a device from a type name and a device name, as an output or an
+        input device, or answers null and says why. Given to the endpoint so
+        tests can hand it a device of their own; the engine's looks the name up
+        among its device manager's types. */
+    using Opener = std::function<std::unique_ptr<juce::AudioIODevice> (const Choice&, Direction, juce::String& error)>;
 
-    explicit DeviceEndpoint (Opener opener);
+    DeviceEndpoint (Direction direction, Opener opener);
     ~DeviceEndpoint() override;
+
+    Direction getDirection() const noexcept { return direction; }
 
     /** Replaces how devices are opened, for the next one. */
     void setOpener (Opener newOpener) { opener = std::move (newOpener); }
@@ -75,9 +97,9 @@ public:
         for. Restarts the device if one is running. */
     void setMasterFormat (double sampleRate, int blockSize);
 
-    /** Plays on this device from now on, or on none with an empty choice.
-        Returns why it could not be opened, or an empty string; a device that
-        could not be opened is still the choice, and is tried again. */
+    /** Uses this device from now on, or none with an empty choice. Returns
+        why it could not be opened, or an empty string; a device that could
+        not be opened is still the choice, and is tried again. */
     juce::String choose (const Choice& choice);
 
     Choice getChoice() const { return choice; }
@@ -85,20 +107,22 @@ public:
     /** Closes the device but keeps the choice, for shutting down: what was
         chosen is still there to be saved. */
     void close();
+
     State getState() const noexcept { return state.load (std::memory_order_relaxed); }
 
-    /** Why the device is not playing, when it is not. */
+    /** Why the device is not running, when it is not. */
     juce::String getProblem() const { return problem; }
 
     /** Notices a device that has stopped calling back, and retries one that
         is lost or failed. From a timer, a few times a second. */
     void checkHealth (double nowSeconds);
 
-    /** How much later than the master this device plays: the ring, and the
-        device's own output latency. */
+    /** How much later than the master this device plays, or how much later
+        than it was heard the master gets it: the ring, and the device's own
+        latency. */
     double getLatencySeconds() const noexcept { return latencySeconds.load (std::memory_order_relaxed); }
 
-    /** The times the device ran dry and played silence. */
+    /** The times the ring ran dry and silence was played or heard. */
     int getDropouts() const noexcept { return ring.getUnderruns(); }
 
     /** The rate this device opened at, or 0 with none. */
@@ -107,9 +131,16 @@ public:
     //==========================================================================
     // The master's audio thread.
 
-    /** Hands the endpoint a block of a stereo bus. Never waits: while the
-        device is being changed, or with none, the block is simply not sent. */
+    /** Playing out: hands the endpoint a block of a stereo bus. Never waits:
+        while the device is being changed, or with none, the block is simply
+        not sent. */
     void write (const float* const* stereo, int numSamples, double timeSeconds) noexcept;
+
+    /** Listening in: fills a block of both channels with what the device
+        heard, or with silence while there is none to give. Never waits. With
+        a device of one channel the second side is silent, as a mic plugged
+        into one half of a pair would be. */
+    void read (float* const* stereo, int numSamples, double timeSeconds) noexcept;
 
     /** How long a device may go without calling back before it counts as
         lost, and how long to wait between attempts to open it again. */
@@ -124,21 +155,29 @@ private:
     void audioDeviceStopped() override;
     void audioDeviceError (const juce::String& errorMessage) override;
 
+    void playOut (float* const* outputs, int numOutputs, int numSamples, double now) noexcept;
+    void listenIn (const float* const* inputs, int numInputs, int numSamples, double now) noexcept;
+
+    /** Builds the ring for the master and the open device, the right way
+        round for the direction. */
+    void prepareRing();
+
     bool openDevice (double nowSeconds);
     void closeDevice();
 
-    /** Keeps the master's writes out of the ring while it is rebuilt. Waits
-        only for a write already under way, a few microseconds at most. */
-    void stopWriter() noexcept;
-    void startWriter() noexcept;
+    /** Keeps the master out of the ring while it is rebuilt. Waits only for
+        a write or read already under way, a few microseconds at most. */
+    void closeMasterGate() noexcept;
+    void openMasterGate() noexcept;
 
+    const Direction direction;
     Opener opener;
     Choice choice;
     std::unique_ptr<juce::AudioIODevice> device;
     juce::String problem;
 
-    double writerRate = 48000.0;
-    int writerBlock = 512;
+    double masterRate = 48000.0;
+    int masterBlock = 512;
     double lastAttempt = -1.0e9;
 
     DriftRing<> ring;
@@ -147,9 +186,8 @@ private:
     // channels into one for a device with a single output.
     juce::HeapBlock<float> foldScratch;
     int foldScratchSize = 0;
-    int playChannels = 0;       // 1 or 2, of the device's outputs from choice.firstChannel
 
-    std::atomic<bool> accepting { false }, writing { false };
+    std::atomic<bool> masterGateOpen { false }, masterBusy { false };
     std::atomic<State> state { State::off };
     std::atomic<double> lastCallback { 0.0 };
     std::atomic<bool> errorReported { false };
