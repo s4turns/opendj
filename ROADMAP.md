@@ -70,7 +70,7 @@ that was listed after it except video.
 | Controllers beyond the DJ-202 (#4) | 🚧 | Ten mappings in `mappings/`, translated from Mixxx's by `scripts/import-mixxx-mapping.py`. Tested by reading them back, not yet on any of the hardware. See Controllers below |
 | Library import (#23) | ✅ | `src/library/`: `RekordboxImport.*` with grids, hot cues, playlists, colours, ratings and comments; `ITunesImport.*` with ratings, comments and playlists; `SeratoImport.*` with crates, colours, grids and hot cues. Serato's format is undocumented and follows Mixxx's reading of it; not yet tried on a real Serato library |
 | Tag editor and cover art (#23) | ✅ | `src/library/TagWriter.*` and `CoverArt.*`, `src/ui/TagEditorComponent.*`. Written into MP3 and FLAC, whose audio and other tags are kept to the byte; other kinds are kept in the library |
-| Stems on the GPU (#36) | ✅ | `src/analysis/StemModel.*`: ONNX Runtime with CUDA on an NVIDIA card, OpenVINO on Intel graphics or the CPU. A five minute track takes 27 s on an RTX 4070 against 118 s on the CPU. Core ML on a Mac: a six minute track takes about 26 s on an M5 Pro, 2.5 times as fast as its CPU |
+| Stems on the GPU (#36, #59) | ✅ | `src/analysis/StemModel.*`: ONNX Runtime with CUDA on an NVIDIA card, OpenVINO on Intel graphics or the CPU. A five minute track takes 27 s on an RTX 4070 against 118 s on the CPU. On a Mac, Core ML on the GPU, with the model rewritten so that Core ML runs all of it: a minute of music in about 8 s on an A18 Pro. AMD cards, and NVIDIA ones on Linux, still separate on the CPU |
 | Record the master output | ✅ | `src/core/SetRecorder.*`: WAV, FLAC or MP3, with a tracklist |
 | Split output cue | ✅ | `src/core/OutputRouter.*`, headphones on a stereo interface |
 | A device for each role (#66) | 🚧 | `src/core/DeviceEndpoint.*`, `DriftRing.h`, `src/ui/AudioRolesComponent.*`: the headphones, a booth, the mic and the aux each on the master device, a device of their own, or nowhere, kept in step with the master's clock. Tested with simulated devices and clocks, and for an hour with a DJ-202 as master beside the Mac's headphone jack; not yet used in a set |
@@ -91,7 +91,8 @@ that was listed after it except video.
 | The controllers from Mixxx, on the hardware (#4) | None of the ten has been touched by anyone yet. Device name hints, tempo direction, platter feel and the lights all need someone with the controller |
 | More controllers (#4) | The Numark Mixtrack Platinum FX, Pioneer DDJ-SB3 and Hercules Inpulse 500 are translated from their scripts. Next of the ones that live almost entirely in Mixxx's JavaScript: Numark Party Mix and DJ2GO2 Touch, Roland DJ-505, Denon MC7000. HID and bulk USB controllers, such as Traktor's S2 and S4, need a layer OpenDJ does not have |
 | Arch | `scripts/build.sh` knows the Arch packages but has never been run there |
-| Stems while decks play on an 8 GB Mac (#59) | A Core ML separation takes the app from 1.2 GB to about 6 GB, and on a Mac with 8 GB the audio breaks up while it runs. Until that is fixed, prepare stems before playing |
+| Stems on any GPU on Windows and Linux | Today only NVIDIA (CUDA, Windows only in the usual build) and Intel graphics (OpenVINO) separate on the GPU; AMD cards, and NVIDIA ones on Linux, use the CPU. The likeliest route is ONNX Runtime's WebGPU plugin, prebuilt for D3D12 and Vulkan; ONNX Runtime's faster audio operations for htdemucs are merged but not yet released. Needs Windows and Linux machines with each kind of card to measure. See "Stems while decks play on a small Mac" below |
+| Stems on a small Mac, by hand (#59) | The benchmark plays generated tones. A real set with stems prepared while playing on an 8 GB Mac, and the Neural Engine, which needs a half-precision model that has given wrong stems elsewhere, are not tried |
 | macOS hardware coverage | Apple Silicon builds, tests and plays with CoreAudio. The DJ-202 works in its Generic USB mode, MIDI and audio both. Intel Macs build and pass the tests on GitHub's machines, but nobody has played on one; see Platforms below |
 | Video (#8) | Designed in "Video and karaoke" below. Next is `PictureOutput`, which puts karaoke in the broadcast too, then measuring the MJPEG conversion before any video is played |
 | A device for each role, by hand (#66) | An app heard on the aux on Windows 11 and on a PipeWire desktop; a booth on a real interface; headphones on a second device through a whole set. On the Mac a browser has been heard and an hour run without a click, and that is all |
@@ -1205,6 +1206,34 @@ exactly those pages. The audio thread then waited for each one to come back.
 | Tracks themselves are not locked | That would be gigabytes. A playing deck can still read a cold page minutes ahead of the playhead; it was seen once in twenty runs with another program holding 2 GB, and loading single tracks while others play hardly sets it off |
 
 With another program holding 2 GB, 14 runs in 20 had xruns before and 1 in 20 after.
+
+## Stems while decks play on a small Mac
+
+**Status:** Fixed (#59). Separating a twelve minute track's stems while four decks played broke
+the audio on an A18 Pro MacBook with 8 GB: 55 callbacks over budget, 132 device xruns and a slowest
+callback of 34.7 ms in seven minutes, with the app at 5.9 GB. The separation had not finished after
+seven and a half minutes. With all four tracks locked in memory, as an experiment, there were none,
+which says what the audio thread had been waiting for: its own track, paged out to make room for
+the model. Measured with `scripts/benchmark-macos.sh --buffers 256 --seconds 420 --stems 1`.
+
+| Decision | Why |
+| --- | --- |
+| Only what a deck can reach soon is locked | `src/core/ResidentAudio.*`. Four seconds behind the playhead and sixteen ahead, more when playing faster, half a second before and four after the cue, each hot cue and a loop's start, and a loop of up to 32 s whole, for the track and every stem. Moved four times a second on a thread of its own. 33 to 65 MB for four decks, where locking the tracks whole would be a gigabyte, and five with stems |
+| Each page is locked once, and let go of exactly | macOS counts locks, so a page locked twice would need two unlocks. The locked pages are kept as sorted runs and only the difference is locked or unlocked |
+| The separation keeps no copies of the track | The mono average, the normalised copy and the running weight sum went, and each stem is scaled for writing a block at a time. For twelve minutes that is about 510 MB less while separating and 250 MB less while writing. The stems are the same to the bit, checked against the old code |
+| The model is rewritten for Core ML (`scripts/rewrite-htdemucs-for-coreml.py`) | ONNX Runtime kept 25 long convolutions in htdemucs's waveform half from Core ML (any dimension over 16384, a workaround from Core ML's older format), so the model ran as 25 pieces with the CPU between them. Each now runs over overlapping chunks stacked on the batch axis, the same arithmetic: on the CPU the outputs match to the bit, and under Core ML the stems match the original's 110 dB and more below them. One piece, 1.3 to 1.5 s for each 7.8 s segment against 2.6 to 2.8 s, and about 1 GB less at the peak |
+| Its weights are two files beside it | git.interdo.me takes no upload over 100 MB. ONNX Runtime reads weights kept outside the graph by itself |
+| The GPU stays, though the CPU is lighter | Core ML on the CPU alone peaks at 0.9 GB against 2.3 to 2.8 GB, but takes 1.0 to 1.1 s a segment against 0.7. `CPUAndGPU` without the model rewritten took 10 GB and froze the window. The Neural Engine is never used: it needs half precision |
+| Where the time goes is measured | `StemModel::getLastTimings()` and the hidden `[.hardware-stems]` test: the model takes about 94% of a separation, preparing and finishing each segment on the CPU the rest |
+
+| Seven minutes, four decks, deck 1 separating | Over budget | Late | Device xruns | Slowest callback | App's memory | Separation |
+| --- | --- | --- | --- | --- | --- | --- |
+| Before | 55 | 86 | 132 | 34.7 ms | 5.9 GB | not done |
+| Locking only, original model | 0 | 5 | 0 | 1.2 ms | 6.2 GB | not done |
+| Locking and the Core ML model | 0 | 0 | 0 | 1.0 ms | 3.7 GB | 3 min 4 s |
+
+Timings on this Mac swing by up to half with whatever else is drawing on the GPU, so every
+comparison above alternated its runs.
 
 ---
 
