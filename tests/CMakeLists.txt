@@ -69,6 +69,9 @@ target_sources(opendj-tests PRIVATE
     ITunesImport_test.cpp
     RekordboxImport_test.cpp
     PioneerAnalysis_test.cpp
+    PioneerAudio_test.cpp
+    PioneerDatabase_test.cpp
+    PioneerAnalysis_test.cpp
     PioneerDatabase_test.cpp
     PioneerDatabase_test.cpp
     SeratoImport_test.cpp
