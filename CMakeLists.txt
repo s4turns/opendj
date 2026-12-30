@@ -380,6 +380,8 @@ set(OPENDJ_ENGINE_SOURCES
     ${CMAKE_SOURCE_DIR}/src/light/ServiceFinder.cpp
     ${CMAKE_SOURCE_DIR}/src/library/Library.cpp
     ${CMAKE_SOURCE_DIR}/src/library/LibraryScanner.cpp
+    ${CMAKE_SOURCE_DIR}/src/library/PioneerAnalysis.cpp
+    ${CMAKE_SOURCE_DIR}/src/library/PioneerDatabase.cpp
     ${CMAKE_SOURCE_DIR}/src/library/PioneerDatabase.cpp
     ${CMAKE_SOURCE_DIR}/src/library/CollectionImport.cpp
     ${CMAKE_SOURCE_DIR}/src/library/CoverArt.cpp

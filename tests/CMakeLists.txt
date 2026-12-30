@@ -68,6 +68,8 @@ target_sources(opendj-tests PRIVATE
     Library_test.cpp
     ITunesImport_test.cpp
     RekordboxImport_test.cpp
+    PioneerAnalysis_test.cpp
+    PioneerDatabase_test.cpp
     PioneerDatabase_test.cpp
     SeratoImport_test.cpp
     TagWriter_test.cpp
