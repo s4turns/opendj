@@ -89,6 +89,11 @@ trap 'rm -rf "$home"' EXIT
 # unless they are named already.
 if (( stems > 0 )); then
     models="$HOME/.local/share/opendj/models"
+    # The Core ML build first, as the app chooses: it needs both weight files.
+    if [[ -z "${OPENDJ_STEM_MODEL_ONNX:-}" && -f "$models/htdemucs_v4_coreml.onnx" \
+          && -f "$models/htdemucs_v4_coreml.weights1" && -f "$models/htdemucs_v4_coreml.weights2" ]]; then
+        export OPENDJ_STEM_MODEL_ONNX="$models/htdemucs_v4_coreml.onnx"
+    fi
     if [[ -z "${OPENDJ_STEM_MODEL_ONNX:-}" && -f "$models/htdemucs_v4.onnx" ]]; then
         export OPENDJ_STEM_MODEL_ONNX="$models/htdemucs_v4.onnx"
     fi

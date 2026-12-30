@@ -709,11 +709,17 @@ libraries matching the requested architectures, and the HTDemucs model must also
 be installed. `--onnxruntime /path/to/onnxruntime-osx-arm64-1.31.0` (an unpacked
 [ONNX Runtime release](https://github.com/microsoft/onnxruntime/releases); recent
 releases are for Apple Silicon only, so an Intel or universal build has no stems)
-separates on the Apple GPU and Neural Engine through Core ML instead, with
-`htdemucs_v4.onnx` from this project's `stem-model-onnx-1` release in `~/.local/share/opendj/models`. The runtime is copied into the app, and
-raises the app's minimum macOS version to its own (14.0 for 1.31). On an M5 Pro a
-six minute track separates in about 26 seconds, 2.5 times as fast as on the CPU.
-Core ML compiles the model on first use, which takes half a minute, and keeps the
+separates on the Apple GPU through Core ML instead. Put the model from this
+project's `stem-model-onnx-1` release in `~/.local/share/opendj/models`: on a Mac
+the three files `htdemucs_v4_coreml.onnx`, `htdemucs_v4_coreml.weights1` and
+`htdemucs_v4_coreml.weights2`, which Core ML runs whole, or else `htdemucs_v4.onnx`,
+which it runs in 25 pieces with the CPU between them, at half the speed and with
+about 1 GB more memory (#59; `scripts/rewrite-htdemucs-for-coreml.py` makes the
+first from the second). The runtime is copied into the app, and raises the app's
+minimum macOS version to its own (14.0 for 1.31). On an A18 Pro MacBook with 8 GB
+a minute of music separates in about 8 seconds with the Core ML model, and a
+twelve minute track in about three minutes while four decks play.
+Core ML compiles the model on first use, which takes up to a minute, and keeps the
 result (about 600 MB) in `~/.cache/opendj/coreml`. For RTMP broadcasting, install ffmpeg with libx264 (`brew install ffmpeg`).
 When ffmpeg lacks the optional `drawtext` filter, the static video card omits the title.
 See `scripts/build-macos.sh --help` for all options.

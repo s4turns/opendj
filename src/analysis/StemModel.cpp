@@ -155,6 +155,12 @@ namespace
     normalised spectrum [1, 4, freqBins, frames] and waveform [1, 2, segment];
     the outputs, valid until the next call, are the spectrum of all four stems
     [1, 16, freqBins, frames] and their waveforms [1, 8, segment]. */
+#if JUCE_MAC
+/** The Core ML build of the model, with its weights in htdemucs_v4_coreml.weights1
+    and .weights2 beside it. */
+static constexpr const char* coreMLModelName = "htdemucs_v4_coreml.onnx";
+#endif
+
 struct StemModel::Backend
 {
     virtual ~Backend() = default;
@@ -695,6 +701,26 @@ juce::File StemModel::findModel()
 
 juce::File StemModel::findOnnxModel()
 {
+   #if JUCE_MAC
+    // The same model rewritten so that Core ML takes all of it rather than 25
+    // pieces (scripts/rewrite-htdemucs-for-coreml.py, #59): twice as fast and
+    // about 1 GB smaller at its peak. Its weights are two files beside it, and
+    // without both it cannot load, so then the original is used instead.
+    if (juce::SystemStats::getEnvironmentVariable ("OPENDJ_STEM_MODEL_ONNX", {}).isEmpty())
+    {
+        for (const auto& folder : modelFolders())
+        {
+            const auto graph = folder.getChildFile (coreMLModelName);
+            const auto complete = graph.existsAsFile()
+                && graph.getSiblingFile (graph.getFileNameWithoutExtension() + ".weights1").existsAsFile()
+                && graph.getSiblingFile (graph.getFileNameWithoutExtension() + ".weights2").existsAsFile();
+
+            if (complete)
+                return graph;
+        }
+    }
+   #endif
+
     return findIn ("OPENDJ_STEM_MODEL_ONNX", { "htdemucs_v4.onnx" });
 }
 
