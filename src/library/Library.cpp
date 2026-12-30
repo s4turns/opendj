@@ -83,7 +83,7 @@ namespace
     constexpr const char* trackColumns =
         "id, path, title, artist, album, genre, key, duration_seconds, bpm, "
         "first_beat_seconds, tempo_confidence, analysis_version, file_size, file_modified, "
-        "rating, colour, comment, tags_edited";
+        "rating, colour, comment, tags_edited, added_at";
 
     // 2: rating, colour and comment columns, and the hot_cues table.
     // 3: a name column on hot_cues.
@@ -384,6 +384,7 @@ TrackRecord Library::recordFromRow (Statement& row)
     record.colour = (juce::uint32) row.getInt64 (15);
     record.comment = row.getText (16);
     record.tagsEdited = row.getInt (17) != 0;
+    record.addedAt = row.getInt64 (18);
     return record;
 }
 

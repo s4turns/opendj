@@ -39,6 +39,7 @@ struct TrackRecord
 
     juce::int64 fileSize = 0;
     juce::int64 fileModified = 0;   ///< milliseconds since the epoch
+    juce::int64 addedAt = 0;        ///< when it came into the library, also in milliseconds
 
     // What a person said about the track, rather than what the file or the
     // analyser did. Set with setTrackDetails(); upsertTrack() leaves them be.
