@@ -73,6 +73,8 @@ that was listed after it except video.
 | Stems on the GPU (#36) | ✅ | `src/analysis/StemModel.*`: ONNX Runtime with CUDA on an NVIDIA card, OpenVINO on Intel graphics or the CPU. A five minute track takes 27 s on an RTX 4070 against 118 s on the CPU. Core ML on a Mac: a six minute track takes about 26 s on an M5 Pro, 2.5 times as fast as its CPU |
 | Record the master output | ✅ | `src/core/SetRecorder.*`: WAV, FLAC or MP3, with a tracklist |
 | Split output cue | ✅ | `src/core/OutputRouter.*`, headphones on a stereo interface |
+| A device for each role (#66) | 🚧 | `src/core/DeviceEndpoint.*`, `DriftRing.h`, `src/ui/AudioRolesComponent.*`: the headphones, a booth, the mic and the aux each on the master device, a device of their own, or nowhere, kept in step with the master's clock. Tested with simulated devices and clocks, and for an hour with a DJ-202 as master beside the Mac's headphone jack; not yet used in a set |
+| Aux from an application (#66) | 🚧 | `src/core/AppCapture*`: a browser or any other app on the aux. Heard on macOS (a Core Audio process tap). On Windows (process loopback) and Linux (JACK) built and tested only by CI, never heard |
 | Settings that survive a restart | ✅ | `src/app/Settings.*` |
 | Broadcasting to Icecast | ✅ | `src/stream/`, verified against a real Icecast 2.4.4 |
 | Broadcasting to YouTube and Twitch | 🚧 | `src/stream/RtmpBroadcaster.*`, `RtmpConnection.*`. The loopback test against ffmpeg's own listener passes 20 runs in 20 on Linux and 5 in 5 on Windows; never tried against a real platform |
@@ -92,6 +94,7 @@ that was listed after it except video.
 | Stems while decks play on an 8 GB Mac (#59) | A Core ML separation takes the app from 1.2 GB to about 6 GB, and on a Mac with 8 GB the audio breaks up while it runs. Until that is fixed, prepare stems before playing |
 | macOS hardware coverage | Apple Silicon builds, tests and plays with CoreAudio. The DJ-202 works in its Generic USB mode, MIDI and audio both. Intel Macs build and pass the tests on GitHub's machines, but nobody has played on one; see Platforms below |
 | Video (#8) | Designed in "Video and karaoke" below. Next is `PictureOutput`, which puts karaoke in the broadcast too, then measuring the MJPEG conversion before any video is played |
+| A device for each role, by hand (#66) | An app heard on the aux on Windows 11 and on a PipeWire desktop; a booth on a real interface; headphones on a second device through a whole set. On the Mac a browser has been heard and an hour run without a click, and that is all |
 | RTMP against a real YouTube or Twitch account | Verified so far only against ffmpeg's own loopback RTMP listener; the handshake has never reached an actual platform |
 
 ## Compared with VirtualDJ
@@ -521,6 +524,51 @@ to pre-listen on a plain sound card, where the cue bus previously had nowhere to
 Eleven tests: both modes against one, two and four outputs, inactive channels skipped, an
 oversized block trimmed, and canaries proving nothing is written past the block.
 
+## A device for each role
+
+The master device is the one chosen on Audio setup's Device page. Its callback runs the engine, and
+nothing about its timing changes. Since #66 the headphones, a booth, the mic and the aux each have a
+place on the Roles page: on the master device, as before, on a device of their own, or nowhere.
+
+A role on a device of its own is a `DeviceEndpoint`: its own `juce::AudioIODevice`, opened directly
+and joined to the engine by a `DriftRing`. The master callback writes the headphones and the booth
+into their rings and reads the mic and the aux from theirs. The other device's callback does the
+other half. Two devices never share a clock, so the ring is read through a resampler whose ratio is
+steered by how full the ring is. Over an hour two clocks 0.1% apart would otherwise be 3.6 seconds
+apart, or click every time the ring ran dry.
+
+| Decision | Why |
+| --- | --- |
+| The master is never held up by another device | A device that stops calling back or goes away leaves its ring to fill or run dry. The master writes or reads silence and carries on, to the sample the same as without it, and a test holds it to that |
+| The steering is a slow control loop on the ring's level | Critically damped at 0.1 rad/s, within ±0.5%. The level is read with each side's callback time, so two block lengths that nearly agree do not alias into a sawtooth the loop chases |
+| The ring starts 5 ms deep and grows 2 ms with each underrun, to 40 ms | As little latency as the two devices allow, found by running rather than guessed |
+| Opened at the master's rate when the device offers it | The resampler then has only drift to take up, not a rate change as well |
+| A device missing at launch, or unplugged, stays the choice | It is tried again every two seconds and comes back by itself. The row says it is waiting, and nothing else complains: a DJ who unplugs headphones mid-set does not want a dialog |
+| The master device cannot be chosen again as another role's device | A bus for the master device belongs on it, through the output mode or a pair of its outputs |
+| The booth is a copy of the master with a level and a delay of up to 50 ms | Enough to line it up with the main speakers' sound arriving from across a room. The headphones have the same delay for a device that plays ahead of the master |
+| A booth on the master device never takes the headphones' pair | The row says so instead, and a booth newly put there goes past them when the device has room |
+
+### An application on the aux
+
+The aux can hear another application, a browser tab say, as if it were a device of two inputs.
+`src/core/AppCapture.*` makes each system's way in into a `juce::AudioIODevice`, so the endpoint
+carries an app the way it carries a device, drift and all.
+
+| System | How | Worth knowing |
+| --- | --- | --- |
+| macOS 14.4 and later | A Core Audio process tap on the app and every helper it is responsible for, read through a private aggregate device | macOS asks once for permission to record system audio, and until it is given the tap hears silence rather than failing, so the row says where to allow it |
+| Windows 11 | WASAPI process loopback of the program's whole process tree, since a browser plays from a child process | Opened at the master's rate, which Windows converts to |
+| Linux | JACK, which on PipeWire is every application's sound: the app's output ports are connected to two inputs of OpenDJ's own client, "OpenDJ aux" | libjack is loaded at run time, so nothing new is needed to build. The server is never started from here |
+
+| Decision | Why |
+| --- | --- |
+| An app is chosen by an id that outlives the process | A bundle id on macOS, the program file's name on Windows, the JACK client name on Linux. A browser closed and opened again is heard again |
+| An app that is not running does not open, and is tried again | macOS runs nothing for a tap of no processes, so a device that opened would never call back |
+| "Every other application" is offered as well | Everything the computer plays except OpenDJ, for whatever is not one app |
+| OpenDJ never hears itself | On Linux the master device can be a JACK client too. Heard on the aux, it would come straight back into the master |
+| Quiet apps still keep the clock | Windows hands over nothing while an app is quiet. The capture hands over as much silence as time has gone by, so the endpoint does not count it lost |
+| Which processes are one app is plain code | Grouping by owner, walking a process tree and reading JACK's port names are tested on every system, even where the capture itself cannot be |
+
 ## Broadcasting
 
 The master output to an Icecast server, encoded as Ogg Vorbis, while you play. The same tap the
@@ -909,6 +957,7 @@ audio device in JUCE's own `audio-device.xml` next to it.
 | The waveform zoom, whether keys show as Camelot, and auto gain | |
 | The sampler pads, their files, loops and gains | |
 | The mic's level, talkover and routing | Whether the mic was on |
+| Where the headphones, booth, mic and aux are (#66), the booth's level and delay, and the headphones' delay | |
 | The window's size and position | |
 
 | Decision | Why |
@@ -1246,6 +1295,7 @@ A release's files come from three more workflows, each started by hand:
 | A workflow has to be on `main` to get a button | GitHub lists only the default branch's workflows. So a new or changed packaging workflow goes to `main` as well as `testing`, and takes the commit to build as an input rather than building `main` |
 | The mirror's GitHub token needs the `workflow` scope | GitHub refuses a push that adds or changes a file in `.github/workflows` from a token without it, and the mirror then falls behind |
 | Gitea fetches GitHub's results | Gitea's own copies of the jobs are skipped and count as passing, so a failure on GitHub never showed there. GitHub's machines cannot report to Gitea either, since Cloudflare turns them away as bots, so a timer on the Gitea server asks GitHub for each system's result and puts it on the commit |
+| A cancelled job is not a pass | At the end of 2026 GitHub ran short of Apple Silicon machines, and `macos-arm64` was often cancelled after 15 minutes without ever starting. The job's annotations, at `check-runs/<job id>/annotations` in GitHub's API, say "not acquired by Runner" when that is why. It is run again, from the Actions tab or with an empty commit, until it has actually built and passed |
 | A green Mac proves nothing for the rest | Apple's compiler accepts code that GCC and MSVC refuse. Four pushes in a row once built on the Macs and broke Windows, Fedora and Debian. Wait for every system's job before calling a change done |
 
 ### Restoring the Windows runner
