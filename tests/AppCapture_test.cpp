@@ -80,16 +80,19 @@ TEST_CASE ("JACK ports are grouped by app, devices and monitors left out", "[app
         { "Firefox:output_FR", false },
         { "Firefox:output_FL", false },
         { "OpenDJ:out_1", false },
+        { "OpenDJ aux:spare", false },
+        { "OpenDJ-alike:out_0", false },     // someone else's
         { "mpv:out_0", false },
         { "a:b:output_FL", false },          // a colon in the client's name
     };
 
     const auto apps = groupPorts (ports, "OpenDJ");
 
-    REQUIRE (apps.size() == 3);
+    REQUIRE (apps.size() == 4);
     CHECK (apps[0].id == "a:b");
     CHECK (apps[1].id == "Firefox");
     CHECK (apps[2].id == "mpv");
+    CHECK (apps[3].id == "OpenDJ-alike");
 
     const auto firefox = portsOfClient (ports, "Firefox");
     REQUIRE (firefox.size() == 2);

@@ -123,6 +123,12 @@ std::vector<App> groupPorts (const std::vector<PortInfo>& outputPorts, const juc
         if (! port.physical && ! isMonitor (port.name))
             asProcesses.push_back ({ 0, clientOf (port.name), clientOf (port.name), true });
 
+    // OpenDJ's own clients, "OpenDJ" and "OpenDJ aux", are never offered.
+    asProcesses.erase (std::remove_if (asProcesses.begin(), asProcesses.end(), [&] (const ProcessInfo& p)
+    {
+        return ownClient.isNotEmpty() && (p.ownerId == ownClient || p.ownerId.startsWith (ownClient + " "));
+    }), asProcesses.end());
+
     // Every app with a port is playing as far as JACK can say.
     return groupByOwner (asProcesses, ownClient);
 }
@@ -243,7 +249,7 @@ void CaptureDevice::deliver (const float* const* stereo, int numSamples) noexcep
 
 //==============================================================================
 
-#if ! JUCE_MAC && ! JUCE_WINDOWS
+#if ! JUCE_MAC && ! JUCE_WINDOWS && ! JUCE_LINUX
 
 bool isSupported()
 {

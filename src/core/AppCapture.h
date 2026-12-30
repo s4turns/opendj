@@ -89,7 +89,8 @@ int rootOfSameProgram (int pid, const std::vector<ProcessEntry>& processes);
 
 /** On Linux an app's sound is a set of JACK output ports named after it.
     This says which client each port belongs to, leaving out devices,
-    monitors and OpenDJ's own. */
+    monitors and OpenDJ's own: the client named ownClient and any named
+    after it with a space, "OpenDJ aux" after "OpenDJ". */
 struct PortInfo
 {
     juce::String name;          // "client:port"
