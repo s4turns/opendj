@@ -74,12 +74,29 @@ public:
                    SeparatedTrack& destination,
                    const std::function<bool (float)>& onProgress = {});
 
+    /** Where the last separate() spent its time, in seconds, so that a slow
+        separation can say whether the model or the work around it is slow.
+        `prepare` is cutting, transforming and normalising each segment on the
+        CPU, `infer` is the model, and `finish` is turning its answer back into
+        audio and blending it in. */
+    struct Timings
+    {
+        double prepare = 0.0;
+        double infer = 0.0;
+        double finish = 0.0;
+        double total = 0.0;
+        int segments = 0;
+    };
+
+    Timings getLastTimings() const noexcept { return lastTimings; }
+
     /** One engine, defined beside the code that drives it. */
     struct Backend;
 
 private:
     std::unique_ptr<Backend> backend;
     juce::String fallbackReason;
+    Timings lastTimings;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (StemModel)
 };

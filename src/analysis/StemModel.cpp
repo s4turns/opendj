@@ -70,6 +70,40 @@ namespace
         return { (float) mean, (float) std::sqrt (squares / (double) (count - 1)) };
     }
 
+    /** meanAndDeviation() of the average of the first two channels, without
+        making that average: each value is worked out twice instead. */
+    MeanAndDeviation meanAndDeviationOfMono (const juce::AudioBuffer<float>& mix)
+    {
+        const auto count = (size_t) mix.getNumSamples();
+
+        if (count == 0)
+            return { 0.0f, 0.0f };
+
+        const auto* left = mix.getReadPointer (0);
+        const auto* right = mix.getReadPointer (1);
+        const auto mono = [left, right] (size_t i) { return 0.5f * (left[i] + right[i]); };
+
+        double sum = 0.0;
+
+        for (size_t i = 0; i < count; ++i)
+            sum += mono (i);
+
+        const auto mean = sum / (double) count;
+
+        if (count < 2)
+            return { (float) mean, 0.0f };
+
+        double squares = 0.0;
+
+        for (size_t i = 0; i < count; ++i)
+        {
+            const auto d = mono (i) - mean;
+            squares += d * d;
+        }
+
+        return { (float) mean, (float) std::sqrt (squares / (double) (count - 1)) };
+    }
+
     /** The triangular window segments are blended with, so that the seam
         between two of them is never heard. */
     std::vector<float> transitionWeight()
@@ -467,18 +501,22 @@ bool StemModel::separate (const juce::AudioBuffer<float>& mix,
                           SeparatedTrack& destination,
                           const std::function<bool (float)>& onProgress)
 {
+    lastTimings = {};
+
     if (! isLoaded() || mix.getNumChannels() < 2 || mix.getNumSamples() <= 0)
         return false;
+
+    const auto startedAt = juce::Time::getMillisecondCounterHiRes();
+    const auto secondsSince = [] (double since) { return (juce::Time::getMillisecondCounterHiRes() - since) / 1000.0; };
 
     const auto length = mix.getNumSamples();
 
     // demucs normalises the whole track against its own mono average first.
-    std::vector<float> reference ((size_t) length);
-
-    for (int i = 0; i < length; ++i)
-        reference[(size_t) i] = 0.5f * (mix.getSample (0, i) + mix.getSample (1, i));
-
-    const auto stats = meanAndDeviation (reference.data(), reference.size());
+    // Worked out as the track is read rather than from a mono copy of it,
+    // which for twelve minutes would be 127 MB more while a separation runs on
+    // a machine that may be short of memory already (#59). The same floats are
+    // summed in the same order, so the answer is the same to the bit.
+    const auto stats = meanAndDeviationOfMono (mix);
 
     destination.sampleRate = dsp::sampleRate;
 
@@ -491,18 +529,12 @@ bool StemModel::separate (const juce::AudioBuffer<float>& mix,
     if (stats.deviation < 1.0e-8f)
         return true;                    // digital silence separates into silence
 
-    // Normalised copy of the track, which is what the segments are cut from.
-    std::vector<std::vector<float>> normalised (2, std::vector<float> ((size_t) length));
-
-    for (int ch = 0; ch < 2; ++ch)
-        for (int i = 0; i < length; ++i)
-            normalised[(size_t) ch][(size_t) i] = (mix.getSample (ch, i) - stats.mean) / stats.deviation;
-
+    // Segments are normalised as they are cut, and the blending weights summed
+    // where they are divided out, rather than keeping a normalised copy of the
+    // track and a running sum beside it: another 381 MB for twelve minutes.
     const auto weight = transitionWeight();
     const auto stride = (int) (0.75 * dsp::segment);
     const auto numSegments = (length + stride - 1) / stride;
-
-    std::vector<float> weightSum ((size_t) length, 0.0f);
 
     std::vector<float> specInput ((size_t) (4 * dsp::freqBins * dsp::frames));
     std::vector<float> timeInput ((size_t) (2 * dsp::segment));
@@ -510,6 +542,7 @@ bool StemModel::separate (const juce::AudioBuffer<float>& mix,
 
     for (int s = 0; s < numSegments; ++s)
     {
+        const auto segmentAt = juce::Time::getMillisecondCounterHiRes();
         const auto offset = s * stride;
         const auto chunkLength = juce::jmin (dsp::segment, length - offset);
         const auto delta = dsp::segment - chunkLength;
@@ -524,7 +557,7 @@ bool StemModel::separate (const juce::AudioBuffer<float>& mix,
             for (int i = 0; i < dsp::segment; ++i)
             {
                 const auto index = start + i;
-                out[i] = index >= 0 && index < length ? normalised[(size_t) ch][(size_t) index] : 0.0f;
+                out[i] = index >= 0 && index < length ? (mix.getSample (ch, index) - stats.mean) / stats.deviation : 0.0f;
             }
         }
 
@@ -562,8 +595,14 @@ bool StemModel::separate (const juce::AudioBuffer<float>& mix,
         const float* specData = nullptr;
         const float* timeData = nullptr;
 
+        const auto inferAt = juce::Time::getMillisecondCounterHiRes();
+        lastTimings.prepare += (inferAt - segmentAt) / 1000.0;
+
         if (! backend->infer (specInput.data(), timeInput.data(), specData, timeData))
             return false;
+
+        const auto finishAt = juce::Time::getMillisecondCounterHiRes();
+        lastTimings.infer += (finishAt - inferAt) / 1000.0;
 
         const auto planeSize = (size_t) (dsp::freqBins * dsp::frames);
 
@@ -606,28 +645,36 @@ bool StemModel::separate (const juce::AudioBuffer<float>& mix,
             }
         }
 
-        for (int i = 0; i < chunkLength; ++i)
-            weightSum[(size_t) (offset + i)] += weight[(size_t) i];
+        lastTimings.finish += secondsSince (finishAt);
+        lastTimings.segments = s + 1;
 
         if (onProgress && ! onProgress ((float) (s + 1) / (float) numSegments))
             return false;
     }
 
     // Divide out the blending weights and put the track's own level back.
-    for (auto& stem : destination.stems)
+    // Each sample lies in one segment or two, and their weights are added in
+    // the order the segments came, as a running sum would have.
+    for (int i = 0; i < length; ++i)
     {
-        for (int ch = 0; ch < 2; ++ch)
-        {
-            auto* samples = stem.getWritePointer (ch);
+        const auto first = i >= dsp::segment ? (i - dsp::segment) / stride + 1 : 0;
+        const auto last = juce::jmin (numSegments - 1, i / stride);
+        auto w = 0.0f;
 
-            for (int i = 0; i < length; ++i)
+        for (auto s = first; s <= last; ++s)
+            w += weight[(size_t) (i - s * stride)];
+
+        for (auto& stem : destination.stems)
+        {
+            for (int ch = 0; ch < 2; ++ch)
             {
-                const auto w = weightSum[(size_t) i];
+                auto* samples = stem.getWritePointer (ch);
                 samples[i] = w > 0.0f ? samples[i] / w + stats.mean : 0.0f;
             }
         }
     }
 
+    lastTimings.total = secondsSince (startedAt);
     return true;
 }
 

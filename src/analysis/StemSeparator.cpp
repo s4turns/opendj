@@ -236,13 +236,15 @@ namespace
         const auto scale = sharedScaleFor (stems);
         juce::FlacAudioFormat flac;
 
+        // Scaled a block at a time on the way out, not as a copy of the whole
+        // stem: that was another quarter of a gigabyte for twelve minutes, at
+        // the moment memory is shortest (#59).
+        constexpr int blockSize = 65536;
+        juce::AudioBuffer<float> scaled (2, blockSize);
+
         for (int stem = 0; stem < numStems; ++stem)
         {
-            juce::AudioBuffer<float> scaled (stems[(size_t) stem]);
-
-            if (! juce::exactlyEqual (scale, 1.0f))
-                scaled.applyGain (scale);
-
+            const auto& source = stems[(size_t) stem];
             const auto target = stemFileIn (folder, stem, ".flac");
 
             if (! target.deleteFile())
@@ -261,8 +263,19 @@ namespace
 
             stream.release();       // the writer owns it now
 
-            if (! writer->writeFromAudioSampleBuffer (scaled, 0, scaled.getNumSamples()))
-                return false;
+            for (int start = 0; start < source.getNumSamples(); start += blockSize)
+            {
+                const auto count = juce::jmin (blockSize, source.getNumSamples() - start);
+
+                for (int ch = 0; ch < 2; ++ch)
+                    scaled.copyFrom (ch, 0, source, ch, start, count);
+
+                if (! juce::exactlyEqual (scale, 1.0f))
+                    scaled.applyGain (0, count, scale);
+
+                if (! writer->writeFromAudioSampleBuffer (scaled, 0, count))
+                    return false;
+            }
         }
 
         return folder.getChildFile (manifestName).replaceWithText (juce::String (scale, 8));
