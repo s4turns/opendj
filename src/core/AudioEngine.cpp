@@ -148,6 +148,8 @@ void AudioEngine::stop()
         endpoint->close();
 
     // Then the background work, which reaches the decks and the sampler.
+    residencyKeeper.stop();
+
     // Waiting here is the point: a decode still running when the decks are
     // freed is the same crash by a different route.
     loaderPool.removeAllJobs (true, 5000);
@@ -165,6 +167,9 @@ void AudioEngine::stop()
 juce::String AudioEngine::initialise (const juce::StringArray& preferredDeviceNames,
                                       const juce::XmlElement* savedDeviceState)
 {
+    // Before any device: the decks can be loaded and cued without one.
+    residencyKeeper.start();
+
     // A device chosen by hand last time wins over anything found by searching:
     // the search exists to make a good first guess, not to overrule a person
     // who has already answered the question.
@@ -1662,6 +1667,16 @@ void AudioEngine::updateLink()
 
     linkLeader = leader;
     linkSessionTempo = link.getTempo();
+}
+
+void AudioEngine::keepDeckAudioResident()
+{
+    size_t bytes = 0;
+
+    for (auto& deck : decks)
+        bytes += deck->keepAudioResident();
+
+    residentAudioBytes.store (bytes, std::memory_order_relaxed);
 }
 
 void AudioEngine::timerCallback()

@@ -209,6 +209,10 @@ void Deck::setSeparation (std::shared_ptr<const SeparatedTrack> separation, cons
         return;
 
     auto* raw = separation.get();
+
+    for (auto& stem : stemResidency)
+        stem.release();
+
     auto previous = std::atomic_exchange (&ownedSeparation, std::move (separation));
 
     activeSeparation.store (raw, std::memory_order_release);
@@ -405,6 +409,10 @@ Deck::~Deck()
     activeTrack.store (nullptr, std::memory_order_release);
     activeSeparation.store (nullptr, std::memory_order_release);
     owned.reset();
+
+    for (auto& stem : stemResidency)
+        stem.release();
+
     ownedSeparation.reset();
     retired.clear();
     retiredSeparations.clear();
@@ -499,6 +507,9 @@ void Deck::publish (std::unique_ptr<Track> newTrack)
 
     // The stems belonged to the track being replaced, so they go with it.
     activeSeparation.store (nullptr, std::memory_order_release);
+
+    for (auto& stem : stemResidency)
+        stem.release();
 
     if (auto previousSeparation = std::atomic_exchange (&ownedSeparation, std::shared_ptr<const SeparatedTrack>());
         previousSeparation != nullptr)
@@ -600,6 +611,43 @@ void Deck::cleanUp()
     };
 
     retired.erase (std::remove_if (retired.begin(), retired.end(), safeToFree), retired.end());
+}
+
+size_t Deck::keepAudioResident()
+{
+    const std::lock_guard<std::mutex> lock (separationMutex);
+
+    if (owned == nullptr || owned->sampleRate <= 0.0)
+        return 0;
+
+    residency::DeckPlaces places;
+    places.positionSeconds = getPositionSeconds();
+    places.lengthSeconds = owned->audio.getNumSamples() / owned->sampleRate;
+    places.tempoRatio = getTempoRatio();
+    places.cueSeconds = getCueSeconds();
+    places.loopStartSeconds = getLoopStartSeconds();
+    places.loopEndSeconds = getLoopEndSeconds();
+
+    for (const auto& cue : hotCues)
+        places.hotCueSeconds.push_back (cue.load (std::memory_order_relaxed));
+
+    const auto seconds = residency::secondsToKeep (places);
+
+    owned->resident.keep (owned->audio, seconds, owned->sampleRate);
+    auto bytes = owned->resident.getLockedBytes();
+
+    // The stems are read at the same places as the track, and arrive at the
+    // same length; each is still kept to its own.
+    if (const auto separation = std::atomic_load (&ownedSeparation); separation != nullptr)
+    {
+        for (size_t stem = 0; stem < stemResidency.size(); ++stem)
+        {
+            stemResidency[stem].keep (separation->stems[stem], seconds, separation->sampleRate);
+            bytes += stemResidency[stem].getLockedBytes();
+        }
+    }
+
+    return bytes;
 }
 
 bool Deck::holdsFile (const juce::File& file) const

@@ -333,6 +333,7 @@ void PerformanceProbe::writeLine (const juce::String& phase)
     lastCpuAt = now;
 
     line->setProperty ("footprintMB", footprintMegabytes());
+    line->setProperty ("residentAudioMB", (double) engine.getResidentAudioBytes() / (1024.0 * 1024.0));
 
     line->setProperty ("windowLayer", windowlayer::describe (content));
 

@@ -13,6 +13,7 @@
 #include "analysis/TrackAnalysis.h"
 #include "analysis/TapTempo.h"
 #include "core/PlatterMotion.h"
+#include "core/ResidentAudio.h"
 #include "core/StemEffect.h"
 
 #include <array>
@@ -492,6 +493,12 @@ public:
     bool isLoaded() const noexcept  { return activeTrack.load (std::memory_order_acquire) != nullptr; }
     bool isPlaying() const noexcept { return playing.load (std::memory_order_relaxed); }
 
+    /** Locks in memory the audio this deck can reach soon, the track's and the
+        stems', and lets go of what it can no longer reach (#59). Called every
+        so often from a thread of its own, never the audio thread. Returns how
+        many bytes are locked. */
+    size_t keepAudioResident();
+
     /** Which load this deck's track came from, counted across all decks, so
         the most recently loaded deck has the highest number. Zero before
         anything has been loaded. */
@@ -532,6 +539,11 @@ private:
         juce::AudioBuffer<float> audio;   // always two channels
         double sampleRate = 44100.0;
         juce::uint32 retiredAtBlock = 0;
+
+        // The stretches of `audio` locked in memory, under separationMutex.
+        // Unlocked when the track is freed, which is after the audio thread
+        // has moved past it.
+        ResidentBuffer resident;
     };
 
     void publish (std::unique_ptr<Track> newTrack);
@@ -556,6 +568,7 @@ private:
     // the displaced one is retired until the audio thread has moved past it.
     std::atomic<const SeparatedTrack*> activeSeparation { nullptr };
     std::shared_ptr<const SeparatedTrack> ownedSeparation;
+    std::array<ResidentBuffer, numStems> stemResidency;   // ownedSeparation's, under separationMutex
     std::vector<std::pair<std::shared_ptr<const SeparatedTrack>, juce::uint32>> retiredSeparations;
 
     // A separation arrives on its own worker, a track on the loader and the

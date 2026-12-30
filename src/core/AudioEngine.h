@@ -19,6 +19,7 @@
 #include "core/Mixer.h"
 #include "core/AppCapture.h"
 #include "core/DeviceEndpoint.h"
+#include "core/ResidentAudio.h"
 #include "core/OutputRouter.h"
 #include "core/WiredDelayLine.h"
 #include "core/Sampler.h"
@@ -85,6 +86,10 @@ public:
         calling into them. Shutting down explicitly, first, is the only ordering
         that is actually guaranteed. Safe to call twice. */
     void stop();
+
+    /** How much of the decks' audio, tracks and stems together, is locked in
+        memory around their playheads just now. */
+    size_t getResidentAudioBytes() const noexcept { return residentAudioBytes.load (std::memory_order_relaxed); }
 
     /** The device that was opened, and why. For the status bar and the log. */
     juce::String getDeviceChoiceReason() const { return deviceChoiceReason; }
@@ -481,6 +486,12 @@ private:
 
     std::array<std::unique_ptr<Deck>, numDecks> decks;
     Mixer mixer;
+
+    // Keeps what each deck can reach soon in memory, four times a second (#59).
+    // After the decks, so it is gone before they are.
+    void keepDeckAudioResident();
+    PeriodicThread residencyKeeper { "Deck audio residency", 250, [this] { keepDeckAudioResident(); } };
+    std::atomic<size_t> residentAudioBytes { 0 };
 
     juce::ThreadPool loaderPool { juce::ThreadPoolOptions{}.withNumberOfThreads (numDecks) };
     std::array<std::atomic<bool>, numDecks> loading {};

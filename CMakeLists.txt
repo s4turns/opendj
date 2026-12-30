@@ -343,6 +343,7 @@ set(OPENDJ_ENGINE_SOURCES
     ${CMAKE_SOURCE_DIR}/src/core/MasterEffects.cpp
     ${CMAKE_SOURCE_DIR}/src/core/StemEffect.cpp
     ${CMAKE_SOURCE_DIR}/src/core/WiredMemory.cpp
+    ${CMAKE_SOURCE_DIR}/src/core/ResidentAudio.cpp
     ${CMAKE_SOURCE_DIR}/src/core/DeviceEndpoint.cpp
     ${CMAKE_SOURCE_DIR}/src/core/PluginHost.cpp
     ${CMAKE_SOURCE_DIR}/src/core/OutputRouter.cpp
