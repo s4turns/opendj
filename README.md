@@ -25,8 +25,8 @@ and quantize, beat-locked loops and rolls, key shift, key match and Camelot keys
 loudness, stem separation with a knob per stem, stem pads and an effect on one stem, a mixer with a
 filter, a beat-synced echo and a reverb per channel, two master effect units with VST3 support, brake,
 backspin, reverse and censor, named hot cues, a sampler with four banks that can record from a deck,
-a mic and an aux input, playlists and automix with smart crossfades, rekordbox import, a searchable
-track library, set recording to WAV, FLAC or MP3 with a tracklist, broadcasting to Icecast and RTMP,
+a mic and an aux input, playlists and automix with smart crossfades, rekordbox import, USB sticks
+for Pioneer DJ players, a searchable track library, set recording to WAV, FLAC or MP3 with a tracklist, broadcasting to Icecast and RTMP,
 MilkDrop visuals, MIDI learn, and Roland DJ-202 support including its own audio interface and its
 platters, with ten more controllers mapped from Mixxx's work and waiting to be tried.
 
@@ -455,6 +455,40 @@ analysis, and the ratings, colours, hot cues and playlists kept in it.
 Only tracks that are on this computer come in. A field the other program has filled in wins over
 the one here, one it has not does not wipe it, and a playlist whose name is taken is left out. A
 beat grid that changes tempo is left to OpenDJ's analyser.
+
+### A USB stick for Pioneer DJ players
+
+**Export...** in the library writes a stick that a club's CDJs and XDJs read the way they read one
+from rekordbox, with no computer in the booth. Choose the stick, then the whole library or some
+playlists, and the players it has to work on. The export runs while you play, with its progress in
+the library's status line, and the same button stops it.
+
+The stick gets:
+
+- the music, in `Contents/Artist/Album/`;
+- the library, `PIONEER/rekordbox/export.pdb`, with the title, artist, album, genre, key, tempo,
+  length, rating, colour, comment, date added and cover of every track, and the playlists. A
+  playlist called "Techno / Peak time" is the playlist "Peak time" in a folder "Techno";
+- for each track, a beat grid, its eight hot cues with their names and colours, and its waveforms:
+  the blue ones every player draws and the coloured ones of the newer players.
+
+**For** says which players. *Any player* covers everything that reads these sticks, back to the
+CDJ-2000: FLAC and ALAC go as WAV, and anything above 48 kHz is brought down to it. *CDJ-3000,
+CDJ-2000NXS2 or CDJ-TOUR1* keeps FLAC and ALAC, up to 96 kHz. MP3, AAC, WAV and AIFF that the
+players can play are copied as they are, and formats no player reads, such as Ogg, always go as
+WAV. MP3s are lined up for the players, which start most of them up to about 50 ms later than OpenDJ
+does, so the grid and cues land on the same beats.
+
+The stick should be FAT32 (MS-DOS on a Mac). Exporting again keeps tracks that have not changed and
+removes what is no longer exported. OpenDJ only touches what it wrote, which it lists in
+`PIONEER/opendj-export.json`, and refuses a stick rekordbox has exported to rather than overwrite
+that library.
+
+Not yet: the newer OneLibrary that the CDJ-3000X, XDJ-AZ, Opus Quad and Omnis-Duo read instead,
+memory cues and saved loops, and the phrase analysis behind the CDJ-3000's song structure. The
+format is rekordbox's, learnt from the open work of Deep Symmetry, rekordcrate, pyrekordbox and
+others; sticks are checked by reading them back with rekordcrate and pyrekordbox, but no player
+has read one yet.
 
 ### Ratings, colours, tags and covers
 
