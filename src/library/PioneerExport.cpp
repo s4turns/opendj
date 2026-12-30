@@ -553,14 +553,14 @@ juce::String StickExport::formatNoteFor (const juce::File& stick)
     juce::String type;
 
    #if defined (_WIN32)
-    wchar_t name[MAX_PATH + 1] {};
+    wchar_t fileSystem[MAX_PATH + 1] {};
     auto root = stick.getFullPathName();
 
     if (! root.endsWithChar ('\\'))
         root << '\\';
 
-    if (GetVolumeInformationW (root.toWideCharPointer(), nullptr, 0, nullptr, nullptr, nullptr, name, MAX_PATH))
-        type = juce::String (name).toLowerCase();
+    if (GetVolumeInformationW (root.toWideCharPointer(), nullptr, 0, nullptr, nullptr, nullptr, fileSystem, MAX_PATH))
+        type = juce::String (fileSystem).toLowerCase();
    #elif defined (__APPLE__)
     struct statfs info {};
 

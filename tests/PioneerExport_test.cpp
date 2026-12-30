@@ -14,6 +14,7 @@
 #include <cstring>
 #include <memory>
 #include <utility>
+#include <vector>
 
 using namespace opendj;
 using namespace opendj::pioneer;
@@ -226,7 +227,9 @@ TEST_CASE ("A library goes onto a stick, and again", "[pioneer][export]")
     CHECK (files.contains ("PIONEER/Artwork/00001/a1_m.jpg"));
     CHECK_FALSE (files.contains ("PIONEER/Artwork/00001/a2.jpg"));
 
-    for (const auto& [name, side] : { std::pair<const char*, int> { "a1.jpg", 80 }, { "a1_m.jpg", 240 } })
+    const std::vector<std::pair<juce::String, int>> sizes { { "a1.jpg", 80 }, { "a1_m.jpg", 240 } };
+
+    for (const auto& [name, side] : sizes)
     {
         const auto picture = juce::ImageFileFormat::loadFrom (fixture.stick.getChildFile ("PIONEER/Artwork/00001").getChildFile (name));
         CHECK (picture.getWidth() == side);
