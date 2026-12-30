@@ -25,6 +25,7 @@ target_sources(opendj-tests PRIVATE
     DriftRing_test.cpp
     DeviceEndpoint_test.cpp
     DeviceHardware_test.cpp
+    AppCapture_test.cpp
     MasterEffects_test.cpp
     PluginHost_test.cpp
     PluginSlot_test.cpp

@@ -45,6 +45,10 @@ private:
     {
         juce::String typeName, deviceName;
         bool connected = true;
+        juce::String label;         // for an app, what to call it; empty for a device
+        bool playing = false;
+
+        bool isApp() const { return typeName == appcapture::getTypeName(); }
 
         bool matches (const DeviceEndpoint::Choice& choice) const
         {
@@ -76,6 +80,13 @@ private:
         master device itself left out. */
     std::vector<DeviceEntry> listDevices (bool inputs) const;
     juce::String deviceListSignature() const;
+
+    /** The aux can hear another application (#66): these are listed after
+        the devices, those playing first. */
+    std::vector<DeviceEntry> listApps() const;
+
+    /** What to call what a role is on: an app by its name, a device by its. */
+    juce::String nameOf (const DeviceEndpoint::Choice& choice) const;
 
     void fillPlaceBox (Row& row);
     void fillChannelBox (Row& row);

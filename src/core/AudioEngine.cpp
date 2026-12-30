@@ -1242,6 +1242,24 @@ DeviceEndpoint::Opener AudioEngine::makeDeviceOpener()
     {
         const auto wantInputs = direction == DeviceEndpoint::Direction::input;
 
+        // Another application, heard as an input of two channels.
+        if (choice.typeName == appcapture::getTypeName())
+        {
+            if (! wantInputs)
+            {
+                error = "An application can only be listened to";
+                return nullptr;
+            }
+
+            if (! appcapture::isSupported())
+            {
+                error = appcapture::whyNotSupported();
+                return nullptr;
+            }
+
+            return appcapture::createDevice (choice.deviceName, appcapture::displayNameOf (choice.deviceName));
+        }
+
         for (auto* type : deviceManager.getAvailableDeviceTypes())
         {
             if (type->getTypeName() != choice.typeName)

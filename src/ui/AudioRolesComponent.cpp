@@ -5,6 +5,7 @@
 
 #include "ui/AudioRolesComponent.h"
 
+#include <algorithm>
 #include <cmath>
 
 namespace opendj
@@ -162,11 +163,38 @@ std::vector<AudioRolesComponent::DeviceEntry> AudioRolesComponent::listDevices (
             if (master != nullptr && master->getTypeName() == type->getTypeName() && master->getName() == name)
                 continue;
 
-            devices.push_back ({ type->getTypeName(), name, true });
+            devices.push_back ({ type->getTypeName(), name, true, {}, false });
         }
     }
 
     return devices;
+}
+
+std::vector<AudioRolesComponent::DeviceEntry> AudioRolesComponent::listApps() const
+{
+    std::vector<DeviceEntry> apps;
+
+    if (! appcapture::isSupported())
+        return apps;
+
+    apps.push_back ({ appcapture::getTypeName(), appcapture::getEverythingId(), true,
+                      appcapture::displayNameOf (appcapture::getEverythingId()), false });
+
+    for (const auto& app : appcapture::listApps())
+        apps.push_back ({ appcapture::getTypeName(), app.id, true, app.name, app.playing });
+
+    return apps;
+}
+
+juce::String AudioRolesComponent::nameOf (const DeviceEndpoint::Choice& choice) const
+{
+    for (const auto& row : rows)
+        for (const auto& entry : row->devices)
+            if (entry.matches (choice) && entry.label.isNotEmpty())
+                return entry.label;
+
+    return choice.typeName == appcapture::getTypeName() ? appcapture::displayNameOf (choice.deviceName)
+                                                         : choice.deviceName;
 }
 
 juce::String AudioRolesComponent::deviceListSignature() const
@@ -181,6 +209,11 @@ juce::String AudioRolesComponent::deviceListSignature() const
         signature << type->getTypeName() << ":" << type->getDeviceNames (false).joinIntoString (",")
                   << ";" << type->getDeviceNames (true).joinIntoString (",") << "|";
 
+    // Apps by who they are, not whether they are playing, so that the list
+    // is not rebuilt under the mouse every time a tab starts or stops.
+    for (const auto& app : appcapture::listApps())
+        signature << app.id << ",";
+
     return signature;
 }
 
@@ -194,23 +227,54 @@ void AudioRolesComponent::fillPlaceBox (Row& row)
 
     row.devices = listDevices (isInput (row.role));
 
-    // A device chosen before and not here now is still the choice, and is
-    // shown as one, waiting.
     const auto& endpoint = endpointFor (row.role);
     const auto chosen = endpoint.getChoice();
+    const auto withApps = row.role == aux;
+    const auto chosenIsApp = chosen.typeName == appcapture::getTypeName();
 
-    if (! chosen.isEmpty()
+    // A device chosen before and not here now is still the choice, and is
+    // shown as one, waiting.
+    if (! chosen.isEmpty() && ! chosenIsApp
         && std::none_of (row.devices.begin(), row.devices.end(), [&] (const DeviceEntry& d) { return d.matches (chosen); }))
-        row.devices.push_back ({ chosen.typeName, chosen.deviceName, false });
+        row.devices.push_back ({ chosen.typeName, chosen.deviceName, false, {}, false });
 
-    if (! row.devices.empty())
+    const auto numDevices = row.devices.size();
+
+    if (withApps)
+    {
+        for (auto& app : listApps())
+            row.devices.push_back (app);
+
+        // An app chosen before and not running now is still the choice.
+        if (chosenIsApp
+            && std::none_of (row.devices.begin(), row.devices.end(), [&] (const DeviceEntry& d) { return d.matches (chosen); }))
+            row.devices.push_back ({ chosen.typeName, chosen.deviceName, false, appcapture::displayNameOf (chosen.deviceName), false });
+    }
+
+    if (numDevices > 0)
         row.place.addSeparator();
 
     for (size_t i = 0; i < row.devices.size(); ++i)
     {
         const auto& device = row.devices[i];
-        row.place.addItem (device.deviceName + " (" + device.typeName + ")" + (device.connected ? "" : ", not connected"),
-                           firstDeviceId + (int) i);
+
+        if (i == numDevices)
+            row.place.addSectionHeading ("Applications");
+
+        if (device.isApp())
+            row.place.addItem (device.label + (device.playing ? ", playing" : device.connected ? "" : ", not running"),
+                               firstDeviceId + (int) i);
+        else
+            row.place.addItem (device.deviceName + " (" + device.typeName + ")" + (device.connected ? "" : ", not connected"),
+                               firstDeviceId + (int) i);
+    }
+
+    // Said where the apps would be, so nobody looks for them in vain.
+    if (withApps && ! appcapture::isSupported())
+    {
+        row.place.addSectionHeading ("Applications");
+        row.place.addItem (appcapture::whyNotSupported(), firstDeviceId + (int) row.devices.size());
+        row.place.setItemEnabled (firstDeviceId + (int) row.devices.size(), false);
     }
 
     auto selected = masterDeviceId;
@@ -231,6 +295,9 @@ void AudioRolesComponent::fillPlaceBox (Row& row)
 
 int AudioRolesComponent::channelCount (const DeviceEntry& device, bool inputs)
 {
+    if (device.isApp())
+        return 2;
+
     const auto key = device.typeName + "|" + device.deviceName + (inputs ? "|in" : "|out");
 
     if (const auto found = channelCounts.find (key); found != channelCounts.end())
@@ -429,21 +496,37 @@ void AudioRolesComponent::updateStatus (Row& row)
             {
                 case DeviceEndpoint::State::running:
                 {
-                    text << (input ? "Listening" : "Playing") << ", "
+                    if (endpoint.getChoice().typeName == appcapture::getTypeName())
+                        text << "Listening to " << nameOf (endpoint.getChoice()) << ", ";
+                    else
+                        text << (input ? "Listening" : "Playing") << ", ";
+
+                    text
                          << juce::roundToInt (endpoint.getLatencySeconds() * 1000.0) << " ms behind the master";
 
                     if (const auto dropouts = endpoint.getDropouts(); dropouts > 0)
                         text << ", " << dropouts << (dropouts == 1 ? " dropout" : " dropouts");
 
                     text << ".";
+
+                   #if JUCE_MAC
+                    // macOS gives silence, not an error, until it is allowed.
+                    if (endpoint.getChoice().typeName == appcapture::getTypeName())
+                        text << " Silent? Allow OpenDJ under Privacy & Security, Screen & System Audio Recording.";
+                   #endif
+
                     break;
                 }
 
                 case DeviceEndpoint::State::lost:
                 case DeviceEndpoint::State::failed:
-                    text = endpoint.getProblem() + ". Waiting for it.";
+                {
+                    // An app's id means little to anyone; its name does.
+                    const auto choice = endpoint.getChoice();
+                    text = endpoint.getProblem().replace (choice.deviceName, nameOf (choice)) + ". Waiting for it.";
                     colour = warningColour;
                     break;
+                }
 
                 case DeviceEndpoint::State::off:
                     break;

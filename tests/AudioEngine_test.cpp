@@ -973,14 +973,16 @@ TEST_CASE ("unplugging the headphones' device changes nothing the room hears", "
     REQUIRE (withHeadset.h.engine.setHeadphonesPlace (Place::ownDevice, fake ("Headset")).isEmpty());
 
     float worst = 0.0f;
-    const auto now = opendj::DriftRing<>::now();
 
     for (int block = 0; block < 60; ++block)
     {
         if (block == 30)
         {
+            // The clock is read after the last callback, which stamps the
+            // real time: read before the loop, a slow machine's first thirty
+            // blocks would leave the device less than a second silent.
             withHeadset.devices.unplug ("Headset");
-            withHeadset.h.engine.checkEndpoints (now + DeviceEndpoint::silenceBeforeLost + 0.1);
+            withHeadset.h.engine.checkEndpoints (opendj::DriftRing<>::now() + DeviceEndpoint::silenceBeforeLost + 0.1);
         }
 
         // After the unplug the fake is gone and no longer ticks.

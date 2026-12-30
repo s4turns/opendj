@@ -17,6 +17,7 @@
 #include "core/MicInput.h"
 #include "core/TimecodeInput.h"
 #include "core/Mixer.h"
+#include "core/AppCapture.h"
 #include "core/DeviceEndpoint.h"
 #include "core/OutputRouter.h"
 #include "core/WiredDelayLine.h"

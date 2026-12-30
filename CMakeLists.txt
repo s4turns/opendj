@@ -325,6 +325,8 @@ endif()
 # drift apart. Nothing in here includes a UI header.
 set(OPENDJ_ENGINE_SOURCES
     ${CMAKE_SOURCE_DIR}/src/core/AudioEngine.cpp
+    ${CMAKE_SOURCE_DIR}/src/core/AppCapture.cpp
+    $<$<PLATFORM_ID:Darwin>:${CMAKE_SOURCE_DIR}/src/core/AppCapture_mac.mm>
     ${CMAKE_SOURCE_DIR}/src/online/ArchiveCatalogue.cpp
     ${CMAKE_SOURCE_DIR}/src/visual/CdgTrack.cpp
     ${CMAKE_SOURCE_DIR}/src/online/ArchiveClient.cpp
@@ -393,7 +395,7 @@ if(APPLE)
     list(APPEND OPENDJ_MACOS_APP_OPTIONS
         MICROPHONE_PERMISSION_ENABLED TRUE
         MICROPHONE_PERMISSION_TEXT "OpenDJ uses audio input for the microphone mixer, broadcasts, and turntables with control records."
-        PLIST_TO_MERGE "<plist><dict><key>NSLocalNetworkUsageDescription</key><string>OpenDJ uses the local network to share its tempo with other music applications through Ableton Link, and to control lights.</string></dict></plist>")
+        PLIST_TO_MERGE "<plist><dict><key>NSLocalNetworkUsageDescription</key><string>OpenDJ uses the local network to share its tempo with other music applications through Ableton Link, and to control lights.</string><key>NSAudioCaptureUsageDescription</key><string>OpenDJ can play another application, such as a browser, through its aux channel. It hears only what you choose for the aux.</string></dict></plist>")
 endif()
 
 juce_add_gui_app(OpenDJ
