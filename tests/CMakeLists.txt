@@ -72,12 +72,6 @@ target_sources(opendj-tests PRIVATE
     PioneerAudio_test.cpp
     PioneerDatabase_test.cpp
     PioneerExport_test.cpp
-    PioneerAnalysis_test.cpp
-    PioneerAudio_test.cpp
-    PioneerDatabase_test.cpp
-    PioneerAnalysis_test.cpp
-    PioneerDatabase_test.cpp
-    PioneerDatabase_test.cpp
     SeratoImport_test.cpp
     TagWriter_test.cpp
     LibraryScanner_test.cpp

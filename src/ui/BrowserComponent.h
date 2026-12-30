@@ -13,6 +13,7 @@
 #include "ui/TagEditorComponent.h"
 
 #include "library/CollectionImport.h"
+#include "library/PioneerExport.h"
 
 #include <functional>
 #include <vector>
@@ -115,6 +116,9 @@ private:
     void addFolderClicked();
     void removeFolderClicked();
     void importClicked();
+    void exportClicked();
+    void startExport (const pioneer::ExportOptions& options);
+    void exportFinished (const pioneer::ExportResult& result, const juce::File& stick);
     void chooseImport (const juce::String& prompt, const juce::File& start, bool folder,
                        std::function<ImportedCollection (const juce::File&)> read);
     void editTags (const juce::File& file);
@@ -128,6 +132,7 @@ private:
     juce::TextButton removeFolderButton { "Remove" };
     juce::TextButton rescanButton { "Rescan" };
     juce::TextButton importButton { "Import..." };
+    juce::TextButton exportButton { "Export..." };
     juce::TextButton camelotButton { "Camelot" };
     juce::Label statusLabel;
 
@@ -148,6 +153,13 @@ private:
     LibraryQuery query;
 
     bool refreshPending = false;
+
+    // An export to a stick runs on a thread of its own, its progress in the
+    // status line.
+    pioneer::Players exportPlayers = pioneer::Players::any;
+    std::shared_ptr<pioneer::ExportProgress> exportProgress;
+    std::unique_ptr<juce::Thread> exportThread;
+    juce::String exportStickName;
     std::unique_ptr<juce::FileChooser> folderChooser, importChooser;
 
     mutable juce::CriticalSection selectionLock;

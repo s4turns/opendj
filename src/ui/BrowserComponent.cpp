@@ -8,6 +8,7 @@
 #include "library/ITunesImport.h"
 #include "library/RekordboxImport.h"
 #include "library/SeratoImport.h"
+#include "ui/StickExportComponent.h"
 #include "ui/TrackColours.h"
 
 #include <algorithm>
@@ -52,6 +53,10 @@ BrowserComponent::BrowserComponent (Library& libraryToUse, LibraryScanner& scann
     importButton.setTooltip ("Import a rekordbox collection: File > Export Collection in xml format");
     importButton.onClick = [this] { importClicked(); };
     addAndMakeVisible (importButton);
+
+    exportButton.setTooltip ("Export to a USB stick for Pioneer DJ players (CDJ and XDJ)");
+    exportButton.onClick = [this] { exportClicked(); };
+    addAndMakeVisible (exportButton);
 
     removeFolderButton.onClick = [this] { removeFolderClicked(); };
     addAndMakeVisible (removeFolderButton);
@@ -117,6 +122,15 @@ BrowserComponent::BrowserComponent (Library& libraryToUse, LibraryScanner& scann
 BrowserComponent::~BrowserComponent()
 {
     stopTimer();
+
+    // An export stops between blocks, which is soon; what it wrote so far is
+    // left as a stick that works.
+    if (exportThread != nullptr)
+    {
+        exportProgress->stop = true;
+        exportThread->stopThread (30000);
+    }
+
     library.onChanged = nullptr;
     table.setModel (nullptr);
     folderList.setModel (nullptr);
@@ -264,6 +278,22 @@ void BrowserComponent::refreshStatus()
         if (const auto stems = stemStatus(); stems.isNotEmpty())
             status = stems + "  |  " + status;
 
+    if (exportProgress != nullptr)
+    {
+        juce::String exporting;
+        exporting << "Exporting to " << exportStickName;
+
+        if (exportProgress->stop.load())
+            exporting << ": stopping";
+        else if (exportProgress->total.load() > 0)
+            exporting << ": " << exportProgress->done.load() << " of " << exportProgress->total.load()
+                      << ", " << exportProgress->current();
+        else
+            exporting << ": " << exportProgress->current();
+
+        status = exporting + "  |  " + status;
+    }
+
     statusLabel.setText (status, juce::dontSendNotification);
 }
 
@@ -321,6 +351,122 @@ void BrowserComponent::importClicked()
     });
 
     menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (importButton));
+}
+
+void BrowserComponent::exportClicked()
+{
+    if (exportProgress != nullptr)
+    {
+        // The button stops one that is running.
+        exportProgress->stop = true;
+        exportButton.setEnabled (false);
+        return;
+    }
+
+    StickExportComponent::show (library, exportPlayers,
+                                [safe = juce::Component::SafePointer<BrowserComponent> (this)] (const pioneer::ExportOptions& options)
+    {
+        if (safe != nullptr)
+            safe->startExport (options);
+    });
+}
+
+void BrowserComponent::startExport (const pioneer::ExportOptions& options)
+{
+    if (exportProgress != nullptr)
+        return;
+
+    class ExportThread final : public juce::Thread
+    {
+    public:
+        ExportThread (BrowserComponent& ownerToUse, Library& libraryToUse, pioneer::ExportOptions optionsToUse,
+                      std::shared_ptr<pioneer::ExportProgress> progressToUse)
+            : juce::Thread ("Stick export"), owner (&ownerToUse), library (libraryToUse),
+              options (std::move (optionsToUse)), progress (std::move (progressToUse))
+        {
+        }
+
+        void run() override
+        {
+            const auto result = pioneer::StickExport::run (library, options, *progress);
+
+            juce::MessageManager::callAsync ([safe = owner, result, stick = options.stick]
+            {
+                if (safe != nullptr)
+                    safe->exportFinished (result, stick);
+            });
+        }
+
+    private:
+        juce::Component::SafePointer<BrowserComponent> owner;
+        Library& library;
+        const pioneer::ExportOptions options;
+        std::shared_ptr<pioneer::ExportProgress> progress;
+    };
+
+    exportPlayers = options.players;
+    exportStickName = options.stick.getFileName().isNotEmpty() ? options.stick.getFileName() : options.stick.getFullPathName();
+    exportProgress = std::make_shared<pioneer::ExportProgress>();
+    exportThread = std::make_unique<ExportThread> (*this, library, options, exportProgress);
+    exportButton.setButtonText ("Stop export");
+    exportButton.setTooltip ("Stop the export: the stick keeps the tracks done so far");
+    exportThread->startThread (juce::Thread::Priority::low);
+    refreshStatus();
+}
+
+void BrowserComponent::exportFinished (const pioneer::ExportResult& result, const juce::File& stick)
+{
+    if (exportThread != nullptr)
+        exportThread->stopThread (5000);
+
+    exportThread.reset();
+    exportProgress.reset();
+    exportButton.setEnabled (true);
+    exportButton.setButtonText ("Export...");
+    exportButton.setTooltip ("Export to a USB stick for Pioneer DJ players (CDJ and XDJ)");
+    refreshStatus();
+
+    juce::String text;
+
+    if (result.ok || result.tracks > 0)
+    {
+        text << result.tracks << (result.tracks == 1 ? " track" : " tracks");
+
+        if (result.playlists > 0)
+            text << " and " << result.playlists << (result.playlists == 1 ? " playlist" : " playlists");
+
+        text << " on " << (stick.getFileName().isNotEmpty() ? stick.getFileName() : stick.getFullPathName()) << ".";
+
+        if (result.converted > 0)
+            text << "\n" << result.converted << " converted to WAV for the players.";
+
+        if (result.reused > 0)
+            text << "\n" << result.reused << " unchanged since the last export.";
+    }
+
+    if (result.error.isNotEmpty())
+        text << (text.isEmpty() ? "" : "\n\n") << result.error;
+
+    for (const auto& warning : result.warnings)
+        text << "\n\n" << warning;
+
+    if (! result.problems.isEmpty())
+    {
+        text << "\n\nLeft out:";
+
+        for (int i = 0; i < juce::jmin (10, result.problems.size()); ++i)
+            text << "\n" << result.problems[i];
+
+        if (result.problems.size() > 10)
+            text << "\nand " << (result.problems.size() - 10) << " more.";
+    }
+
+    if (result.ok)
+        text << "\n\nEject the stick before you take it out.";
+
+    juce::AlertWindow::showMessageBoxAsync (result.ok && result.problems.isEmpty() ? juce::MessageBoxIconType::InfoIcon
+                                                                                    : juce::MessageBoxIconType::WarningIcon,
+                                            result.ok ? "Exported" : "Export", text);
 }
 
 void BrowserComponent::chooseImport (const juce::String& prompt, const juce::File& start, bool folder,
@@ -706,6 +852,8 @@ void BrowserComponent::resized()
     rescanButton.setBounds (toolbar.removeFromLeft (70));
     toolbar.removeFromLeft (6);
     importButton.setBounds (toolbar.removeFromLeft (80));
+    toolbar.removeFromLeft (6);
+    exportButton.setBounds (toolbar.removeFromLeft (80));
     toolbar.removeFromLeft (6);
     camelotButton.setBounds (toolbar.removeFromLeft (70));
     toolbar.removeFromLeft (12);

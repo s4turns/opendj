@@ -384,12 +384,6 @@ set(OPENDJ_ENGINE_SOURCES
     ${CMAKE_SOURCE_DIR}/src/library/PioneerAudio.cpp
     ${CMAKE_SOURCE_DIR}/src/library/PioneerDatabase.cpp
     ${CMAKE_SOURCE_DIR}/src/library/PioneerExport.cpp
-    ${CMAKE_SOURCE_DIR}/src/library/PioneerAnalysis.cpp
-    ${CMAKE_SOURCE_DIR}/src/library/PioneerAudio.cpp
-    ${CMAKE_SOURCE_DIR}/src/library/PioneerDatabase.cpp
-    ${CMAKE_SOURCE_DIR}/src/library/PioneerAnalysis.cpp
-    ${CMAKE_SOURCE_DIR}/src/library/PioneerDatabase.cpp
-    ${CMAKE_SOURCE_DIR}/src/library/PioneerDatabase.cpp
     ${CMAKE_SOURCE_DIR}/src/library/CollectionImport.cpp
     ${CMAKE_SOURCE_DIR}/src/library/CoverArt.cpp
     ${CMAKE_SOURCE_DIR}/src/library/ITunesImport.cpp
@@ -439,6 +433,7 @@ target_sources(OpenDJ PRIVATE
     src/app/Settings.cpp
     src/ui/BeatMatchComponent.cpp
     src/ui/BrowserComponent.cpp
+    src/ui/StickExportComponent.cpp
     src/ui/TagEditorComponent.cpp
     src/ui/DeckComponent.cpp
     src/ui/BeatGridEditor.cpp
