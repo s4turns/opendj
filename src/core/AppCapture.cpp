@@ -163,7 +163,12 @@ CaptureDevice::~CaptureDevice()
 
 juce::Array<double> CaptureDevice::getAvailableSampleRates()
 {
-    // Whatever the system mixes at; the endpoint's ring takes it from there.
+    // Whatever the system mixes at, unless it can convert; the endpoint's
+    // ring takes it from there.
+    if (backend != nullptr)
+        if (auto rates = backend->availableRates(); ! rates.isEmpty())
+            return rates;
+
     return { rate };
 }
 
@@ -172,12 +177,15 @@ juce::Array<int> CaptureDevice::getAvailableBufferSizes()
     return { blockSize };
 }
 
-juce::String CaptureDevice::open (const juce::BigInteger& inputChannels, const juce::BigInteger&, double, int)
+juce::String CaptureDevice::open (const juce::BigInteger& inputChannels, const juce::BigInteger&, double sampleRate, int)
 {
     close();
 
     if (backend == nullptr)
         return lastError = "This system cannot hear another application";
+
+    if (sampleRate > 0.0)
+        rate = sampleRate;
 
     lastError = backend->open (rate, blockSize);
     opened = lastError.isEmpty();
@@ -235,7 +243,7 @@ void CaptureDevice::deliver (const float* const* stereo, int numSamples) noexcep
 
 //==============================================================================
 
-#if ! JUCE_MAC
+#if ! JUCE_MAC && ! JUCE_WINDOWS
 
 bool isSupported()
 {

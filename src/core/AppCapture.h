@@ -117,8 +117,12 @@ class Backend
 public:
     virtual ~Backend() = default;
 
+    /** The rates it can deliver at, when it has a choice; empty when it
+        delivers at whatever the system mixes at. */
+    virtual juce::Array<double> availableRates() const { return {}; }
+
     /** Gets ready to hear, and says the rate and the block it will deliver
-        at, or why it cannot. */
+        at, or why it cannot. The rate comes in as the one asked for. */
     virtual juce::String open (double& sampleRate, int& blockSize) = 0;
 
     /** From now on calls the sink from the system's audio thread. */

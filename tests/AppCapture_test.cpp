@@ -265,6 +265,24 @@ TEST_CASE ("an app heard through an endpoint comes out at the master's rate", "[
     endpoint.close();
 }
 
+TEST_CASE ("asking this system which apps have sound is safe", "[appcapture]")
+{
+    juce::ScopedJuceInitialiser_GUI scoped;
+
+    // On a build machine with no sound card the list is empty; anywhere, it
+    // is asked without failing, and says why when it cannot be.
+    CHECK (isSupported() == whyNotSupported().isEmpty());
+
+    for (const auto& app : listApps())
+    {
+        CHECK (app.id.isNotEmpty());
+        CHECK (app.name.isNotEmpty());
+        CHECK (app.id != getEverythingId());
+    }
+
+    CHECK (displayNameOf (getEverythingId()) == "Every other application");
+}
+
 /*  The real thing, by hand (#66): hears an app for a while and says how loud.
 
         OPENDJ_HW_APP=com.brave.Browser OPENDJ_HW_SECONDS=10 opendj-tests "[.hardware-app]"

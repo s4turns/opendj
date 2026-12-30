@@ -327,6 +327,7 @@ set(OPENDJ_ENGINE_SOURCES
     ${CMAKE_SOURCE_DIR}/src/core/AudioEngine.cpp
     ${CMAKE_SOURCE_DIR}/src/core/AppCapture.cpp
     $<$<PLATFORM_ID:Darwin>:${CMAKE_SOURCE_DIR}/src/core/AppCapture_mac.mm>
+    $<$<PLATFORM_ID:Windows>:${CMAKE_SOURCE_DIR}/src/core/AppCapture_windows.cpp>
     ${CMAKE_SOURCE_DIR}/src/online/ArchiveCatalogue.cpp
     ${CMAKE_SOURCE_DIR}/src/visual/CdgTrack.cpp
     ${CMAKE_SOURCE_DIR}/src/online/ArchiveClient.cpp
